@@ -1,4 +1,4 @@
-import { coinsFor, count, dollars, HOME, type Plot, PRICE } from "../shared/board";
+import { coinsFor, count, HOME, type Plot } from "../shared/board";
 import type { Env } from "./env";
 import { mayAsk } from "./sharing";
 
@@ -6,8 +6,9 @@ export { BoardRoom } from "./room";
 
 export default {
   async fetch(request, env): Promise<Response> {
-    const { pathname, origin } = new URL(request.url);
-    if (pathname === "/") return Response.redirect(origin + HOME, 302);
+    const { pathname, hostname, origin } = new URL(request.url);
+    // Whoever only knows the address of the server is better off on the website, because the coins are there
+    if (pathname === "/") return Response.redirect((hostname === "localhost" ? origin : env.SITE) + HOME, 302);
     if (!pathname.startsWith(HOME)) return env.ASSETS.fetch(request);
     const path = pathname.slice(HOME.length);
     if (/^\/api(\/|$)/.test(path)) return request.method === "OPTIONS" ? mayAsk() : room(env).fetch(request);
@@ -40,6 +41,8 @@ async function sendPage(request: Request, env: Env, id: string | undefined, isPr
 
   const page = new Response(file.body, file);
   page.headers.delete("ETag");
+  // Otherwise, Cloudflare adds a script that counts visitors to pages on your own domain, and the policy below blocks it
+  page.headers.set("Cache-Control", "public, max-age=0, must-revalidate, no-transform");
   page.headers.set("Content-Security-Policy", policy(origin));
   if (isPrivate) page.headers.set("X-Robots-Tag", "noindex");
   return new HTMLRewriter()
@@ -63,8 +66,8 @@ async function sendPage(request: Request, env: Env, id: string | undefined, isPr
 }
 
 function describe({ pixels, paid, x, y }: Plot): string {
-  const price = { coins: ` for ${count(coinsFor(pixels), "coin")}`, usdc: ` for ${dollars(pixels * PRICE)}`, house: "" };
-  return `${count(pixels, "pixel")}${price[paid]}, at ${x}, ${y}.`;
+  const price = paid === "coins" ? ` for ${count(coinsFor(pixels), "coin")}` : "";
+  return `${count(pixels, "pixel")}${price}, at ${x}, ${y}.`;
 }
 
 /** What the page may load, and from where. */

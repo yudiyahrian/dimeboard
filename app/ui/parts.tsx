@@ -5,7 +5,7 @@ import type { Covers } from "../board/stage";
 import type { BoardModel } from "../state/model";
 import { Close } from "./Icons";
 
-/** White paper with a torn edge. Everything about money is written on it. */
+/** White paper with a torn edge. Everything about buying is written on it. */
 export function Paper({ children, label, className = "", covers }: { children: ReactNode; label: string; className?: string; covers: Covers }) {
   return (
     <section className={`paper ${className}`} aria-label={label} data-covers={covers}>

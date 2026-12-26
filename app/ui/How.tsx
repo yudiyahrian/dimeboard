@@ -1,7 +1,6 @@
-import { COIN, COINS_A_DAY, MOST, PRICE } from "../../shared/board";
-import { FAUCET, NETWORK_NAME } from "../../shared/network";
+import { COINS_A_DAY, MOST, PER_COIN } from "../../shared/board";
 import type { Desk } from "../state/desk";
-import { ARCADE, SERVER } from "../where";
+import { ARCADE } from "../where";
 import { Dialog } from "./parts";
 
 export function How({ desk }: { desk: Desk }) {
@@ -11,32 +10,12 @@ export function How({ desk }: { desk: Desk }) {
       <p>Pick a color and paint the free holes, write a text, or add a picture from your device. Until you buy it, only you can see it. One drawing can have {MOST.toLocaleString("en-US")} pixels at most.</p>
       <h3>Buy</h3>
       <p>
-        A new pixel costs 10 cents. You pay with coins that you win in <a href={ARCADE}>the arcade</a>. A coin is worth a dollar, so it buys {COIN / PRICE} pixels. You can spend{" "}
-        {COINS_A_DAY} coins a day.
+        One coin buys {PER_COIN} pixels. You win coins in <a href={ARCADE}>the arcade</a>, and you can spend {COINS_A_DAY} of them a day.
       </p>
       <h3>Repaint</h3>
       <p>
         Your pixels stay yours, and you can give them other colors as often as you like, for free. This browser remembers that they are yours, so they are lost to you if you delete its data.
-        {desk.board.me.usdc && " What you paid for with a wallet can be repainted from any browser, under “My pixels”."}
       </p>
-
-      {desk.board.me.usdc && (
-        <>
-          <h3>Test USDC</h3>
-          <p>You can also pay from a crypto wallet. USDC is a digital dollar, and test USDC works in the same way, but it is free and worth nothing. To try it:</p>
-          <ol>
-            <li>Install a wallet for your browser, such as MetaMask or Coinbase Wallet.</li>
-            <li>
-              Copy your address there and ask for test USDC at{" "}
-              <a href={FAUCET} target="_blank" rel="noopener noreferrer">
-                faucet.circle.com
-              </a>
-              . Choose {NETWORK_NAME} as the network.
-            </li>
-            <li>Come back, draw, and choose test USDC on your receipt. You sign once, and there is no fee.</li>
-          </ol>
-        </>
-      )}
 
       <h3>Moving around</h3>
       <table>
@@ -51,15 +30,6 @@ export function How({ desk }: { desk: Desk }) {
           <Row withKeys keys="0">Show the whole board</Row>
         </tbody>
       </table>
-
-      {desk.board.me.usdc && (
-        <>
-          <h3>For programs</h3>
-          <p>
-            Programs can buy pixels too. The board speaks x402, an open standard for paying over the web, so there is no account and no key to ask for. <a href={`${SERVER}/api`}>See what to send</a>.
-          </p>
-        </>
-      )}
     </Dialog>
   );
 }

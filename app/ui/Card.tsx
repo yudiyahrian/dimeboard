@@ -1,6 +1,5 @@
 import { useState } from "react";
-import { coinsFor, count, dollars, LONGEST_LINK, LONGEST_TITLE, type Plot, PRICE } from "../../shared/board";
-import { EXPLORER } from "../../shared/network";
+import { coinsFor, count, LONGEST_LINK, LONGEST_TITLE } from "../../shared/board";
 import type { Desk } from "../state/desk";
 import { useChanges } from "../state/emitter";
 import { nameOf, short, when } from "./format";
@@ -44,7 +43,7 @@ export function Card({ desk }: { desk: Desk }) {
       <ul className="lines">
         <li>
           <span>{count(plot.pixels, "pixel")}</span>
-          <span>{priceOf(plot)}</span>
+          <span>{plot.paid === "house" ? "free" : count(coinsFor(plot.pixels), "coin")}</span>
         </li>
         <li>
           <span>Size</span>
@@ -62,18 +61,6 @@ export function Card({ desk }: { desk: Desk }) {
           <span>{plot.paid === "house" ? "Placed" : "Bought"}</span>
           <span>{when(plot.at)}</span>
         </li>
-        {plot.paid !== "house" && (
-          <li>
-            <span>Paid with</span>
-            {plot.tx ? (
-              <a href={`${EXPLORER}/tx/${plot.tx}`} target="_blank" rel="noopener noreferrer">
-                test USDC
-              </a>
-            ) : (
-              <span>{plot.paid === "usdc" ? "test USDC" : "arcade coins"}</span>
-            )}
-          </li>
-        )}
       </ul>
       {plot.paid === "house" ? (
         <p className="hint">The owner of this site has put this here as an example.</p>
@@ -101,11 +88,6 @@ export function Card({ desk }: { desk: Desk }) {
       </div>
     </Paper>
   );
-}
-
-function priceOf({ paid, pixels }: Plot) {
-  if (paid === "coins") return count(coinsFor(pixels), "coin");
-  return paid === "usdc" ? dollars(pixels * PRICE) : "free";
 }
 
 async function share(desk: Desk, url: string, title: string) {

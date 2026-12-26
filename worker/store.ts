@@ -1,4 +1,4 @@
-import { PLACES, type Paid, type Pixels, type Plot, SIZE } from "../shared/board";
+import { PLACES, type Plot, SIZE } from "../shared/board";
 
 /** The board is stored in squares of this size, so that a small drawing only writes a small part of it. */
 const TILE = 100;
@@ -8,33 +8,7 @@ const TILES = SIZE / TILE;
 export interface StoredPlot extends Plot {
   /** The key of the browser that bought it, scrambled. */
   owner: string | null;
-  /** The wallet that paid for it. */
-  payer: string | null;
   covered: boolean;
-}
-
-/** An order that is paid with test USDC. It is stored before any money moves. */
-export interface PaidOrder {
-  id: string;
-  payer: string;
-  nonce: string;
-  owner: string | null;
-  /** In millionths of a dollar. */
-  amount: string;
-  payTo: string;
-  /** The payment cannot happen after this moment, in seconds. */
-  validBefore: number;
-  pixels: Pixels;
-  /** The fingerprint of the pixels, which are forgotten once the order is closed. */
-  drawing: string;
-  title: string;
-  link: string;
-  at: number;
-  /** Open: the money may be on its way. */
-  state: "open" | "paid" | "failed";
-  reason: string | null;
-  plot: number | null;
-  tx: string | null;
 }
 
 type Row = Record<string, SqlStorageValue>;
@@ -47,19 +21,12 @@ export class Store {
     this.sql.exec(`
       CREATE TABLE IF NOT EXISTS tiles (id INTEGER PRIMARY KEY, colors BLOB NOT NULL, plots BLOB NOT NULL);
       CREATE TABLE IF NOT EXISTS plots (
-        id INTEGER PRIMARY KEY AUTOINCREMENT, owner TEXT, payer TEXT, title TEXT NOT NULL, link TEXT NOT NULL,
+        id INTEGER PRIMARY KEY AUTOINCREMENT, owner TEXT, title TEXT NOT NULL, link TEXT NOT NULL,
         x INTEGER NOT NULL, y INTEGER NOT NULL, width INTEGER NOT NULL, height INTEGER NOT NULL, pixels INTEGER NOT NULL,
-        paid TEXT NOT NULL, tx TEXT, at INTEGER NOT NULL, covered INTEGER NOT NULL DEFAULT 0
+        paid TEXT NOT NULL, at INTEGER NOT NULL, covered INTEGER NOT NULL DEFAULT 0
       );
       CREATE INDEX IF NOT EXISTS plots_by_owner ON plots (owner);
-      CREATE INDEX IF NOT EXISTS plots_by_payer ON plots (payer);
-      CREATE TABLE IF NOT EXISTS orders (
-        id TEXT PRIMARY KEY, payer TEXT NOT NULL, nonce TEXT NOT NULL, owner TEXT, amount TEXT NOT NULL, pay_to TEXT NOT NULL,
-        valid_before INTEGER NOT NULL, pixels BLOB NOT NULL, drawing TEXT NOT NULL, title TEXT NOT NULL, link TEXT NOT NULL,
-        at INTEGER NOT NULL, state TEXT NOT NULL, reason TEXT, plot INTEGER, tx TEXT
-      );
       CREATE TABLE IF NOT EXISTS coins (who TEXT PRIMARY KEY, day INTEGER NOT NULL, spent INTEGER NOT NULL);
-      CREATE TABLE IF NOT EXISTS wallets (owner TEXT NOT NULL, address TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (owner, address));
       CREATE TABLE IF NOT EXISTS facts (name TEXT PRIMARY KEY, value);
     `);
   }
@@ -116,12 +83,12 @@ export class Store {
   // Drawings
 
   addPlot(plot: Omit<StoredPlot, "id" | "covered">): number {
-    const { owner, payer, title, link, x, y, width, height, pixels, paid, tx, at } = plot;
+    const { owner, title, link, x, y, width, height, pixels, paid, at } = plot;
     const row = this.sql
       .exec(
-        `INSERT INTO plots (owner, payer, title, link, x, y, width, height, pixels, paid, tx, at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
-        owner, payer, title, link, x, y, width, height, pixels, paid, tx, at,
+        `INSERT INTO plots (owner, title, link, x, y, width, height, pixels, paid, at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+        owner, title, link, x, y, width, height, pixels, paid, at,
       )
       .one();
     return row.id as number;
@@ -143,10 +110,7 @@ export class Store {
   }
 
   plotsOf(owner: string): StoredPlot[] {
-    return this.sql
-      .exec("SELECT * FROM plots WHERE owner = ?1 OR payer IN (SELECT address FROM wallets WHERE owner = ?1) ORDER BY id DESC", owner)
-      .toArray()
-      .map(toPlot);
+    return this.sql.exec("SELECT * FROM plots WHERE owner = ? ORDER BY id DESC", owner).toArray().map(toPlot);
   }
 
   coveredPlots(): number[] {
@@ -165,33 +129,6 @@ export class Store {
     this.sql.exec("DELETE FROM plots WHERE id = ?", id);
   }
 
-  // Orders that are paid with test USDC
-
-  addOrder(order: PaidOrder) {
-    const { id, payer, nonce, owner, amount, payTo, validBefore, pixels, drawing, title, link, at } = order;
-    this.sql.exec(
-      `INSERT INTO orders (id, payer, nonce, owner, amount, pay_to, valid_before, pixels, drawing, title, link, at, state)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open')`,
-      id, payer, nonce, owner, amount, payTo, validBefore, pixels.slice().buffer, drawing, title, link, at,
-    );
-  }
-
-  order(id: string): PaidOrder | undefined {
-    const row = this.sql.exec("SELECT * FROM orders WHERE id = ?", id).toArray()[0];
-    return row && toOrder(row);
-  }
-
-  openOrders(): PaidOrder[] {
-    return this.sql.exec("SELECT * FROM orders WHERE state = 'open' ORDER BY at").toArray().map(toOrder);
-  }
-
-  closeOrder(id: string, state: "paid" | "failed", more: { plot?: number; tx?: string; reason?: string }) {
-    this.sql.exec(
-      "UPDATE orders SET state = ?, plot = ?, tx = ?, reason = ?, pixels = zeroblob(0) WHERE id = ?",
-      state, more.plot ?? null, more.tx ?? null, more.reason ?? null, id,
-    );
-  }
-
   // Coins from the arcade
 
   /** How many coins a browser or a network has spent on a day. */
@@ -203,28 +140,6 @@ export class Store {
     this.sql.exec("DELETE FROM coins WHERE day < ?", day);
     this.sql.exec("INSERT INTO coins (who, day, spent) VALUES (?1, ?2, ?3) ON CONFLICT (who) DO UPDATE SET spent = spent + ?3", who, day, coins);
   }
-
-  // Browsers and their wallets
-
-  addWallet(owner: string, address: string) {
-    this.sql.exec("INSERT OR IGNORE INTO wallets (owner, address, at) VALUES (?, ?, ?)", owner, address, Date.now());
-  }
-
-  walletsOf(owner: string): string[] {
-    return this.sql.exec("SELECT address FROM wallets WHERE owner = ?", owner).toArray().map((row) => row.address as string);
-  }
 }
 
-function toPlot(row: Row): StoredPlot {
-  return { ...(row as unknown as Omit<StoredPlot, "covered" | "paid">), paid: row.paid as Paid, covered: row.covered === 1 };
-}
-
-function toOrder(row: Row): PaidOrder {
-  const { pay_to, valid_before, pixels, ...rest } = row;
-  return {
-    ...(rest as unknown as PaidOrder),
-    payTo: pay_to as string,
-    validBefore: valid_before as number,
-    pixels: new Uint32Array(pixels as ArrayBuffer),
-  };
-}
+const toPlot = (row: Row) => ({ ...row, covered: row.covered === 1 }) as unknown as StoredPlot;

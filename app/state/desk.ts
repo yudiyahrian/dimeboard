@@ -1,7 +1,6 @@
-import { COIN, coinsFor, FREE, MOST, type Plot, placeAt, PRICE, SIZE } from "../../shared/board";
+import { coinsFor, FREE, MOST, PER_COIN, type Plot, placeAt, SIZE } from "../../shared/board";
 import { write } from "../tools/letters";
 import { type Picture, type Source, toPixels } from "../tools/picture";
-import { connect, findWallets, payWith, signText, type Wallet } from "../tools/wallet";
 import { Problem } from "./api";
 import type { Camera, Rect, View } from "./camera";
 import { type Draft, findRoom } from "./draft";
@@ -42,10 +41,8 @@ export class Desk extends Emitter {
 
   title = recall("title") ?? "";
   link = recall("link") ?? "";
-  pay: "coins" | "usdc" = "coins";
-  wallets: Wallet[] | null = null;
-  wallet: Wallet | null = null;
-  busy: "wallet" | "paying" | null = null;
+  /** An order is on its way to the server. */
+  busy = false;
   problem: Problem | null = null;
 
   /** A short message that disappears by itself. */
@@ -68,7 +65,7 @@ export class Desk extends Emitter {
     return Math.min(this.purse.coins, this.board.me.coins);
   }
 
-  set(change: Partial<Pick<Desk, "tool" | "color" | "size" | "dialog" | "isReceiptOpen" | "cursor" | "title" | "link" | "pay" | "wallet">>) {
+  set(change: Partial<Pick<Desk, "tool" | "color" | "size" | "dialog" | "isReceiptOpen" | "cursor" | "title" | "link">>) {
     Object.assign(this, change);
     if (change.color && this.stamp?.kind === "text") this.changeStamp({});
     // Like the drawing itself, both are still there after a visit to the arcade
@@ -207,7 +204,7 @@ export class Desk extends Emitter {
     this.dropStamp();
     const { x, y } = this.camera;
     // A size that the visitor can pay for, but not so small that nobody knows what it is
-    const affordable = this.pay === "coins" ? Math.min(MOST, (this.coins * COIN) / PRICE) : MOST;
+    const affordable = Math.min(MOST, this.coins * PER_COIN);
     const width = Math.min(source.width, 64, Math.max(16, this.widest(source, affordable)));
     this.beginStamp({ kind: "picture", source, width, blend: false, cutOut: false, x, y, picture: null, isMoved: false });
   }
@@ -275,36 +272,21 @@ export class Desk extends Emitter {
 
   // Buying
 
-  async lookForWallets() {
-    this.wallets = await findWallets();
-    this.wallet = this.wallets.find(({ id }) => id === this.wallet?.id) ?? (this.wallets.length === 1 ? this.wallets[0] : null);
-    this.emit();
-  }
-
   async buy() {
     if (this.busy || !this.draft.size) return;
     this.placeStamp();
     this.problem = null;
-    const { draft, board, pay, wallet, purse } = this;
-    const { fresh, taken } = draft.sorted();
-    if (taken.length) return;
+    const { draft, board, purse } = this;
+    if (draft.sorted().taken.length) return;
     const pixels = draft.packed();
-    this.busy = pay === "usdc" && fresh ? "wallet" : "paying";
+    this.busy = true;
     this.emit();
     try {
-      let money: Parameters<typeof board.api.paint>[1] = "coins";
-      if (pay === "usdc" && fresh) {
-        if (!wallet) throw new Problem("wallet", "Choose the wallet that you want to pay with.");
-        money = payWith(wallet, await connect(wallet), fresh);
-      }
-      const { plot, bought } = await board.api.paint({ pixels, title: this.title, link: this.link }, money, () => {
-        this.busy = "paying";
-        this.emit();
-      });
-      if (pay === "coins") purse.take(coinsFor(bought));
+      const { plot, bought } = await board.api.paint({ pixels, title: this.title, link: this.link });
+      purse.take(coinsFor(bought));
       board.paintNow(pixels, plot);
       draft.bought();
-      this.busy = null;
+      this.busy = false;
       this.set({ title: "", link: "" });
       this.mode = "look";
       this.isReceiptOpen = false;
@@ -313,19 +295,12 @@ export class Desk extends Emitter {
       if (!plot) this.say("Repainted.");
       void board.refreshMe();
     } catch (error) {
-      this.busy = null;
+      this.busy = false;
       this.problem = error instanceof Problem ? error : new Problem("broken", "Something went wrong. Try again in a moment.");
       if (error !== this.problem) console.error(error);
       this.isReceiptOpen = true;
       this.emit();
       void board.refreshMe();
     }
-  }
-
-  /** Lets this browser repaint what a wallet has paid for. */
-  async addWallet(wallet: Wallet) {
-    const { api } = this.board;
-    const address = await connect(wallet);
-    this.board.setMe(await api.addWallet(address, (message) => signText(wallet, address, message)));
   }
 }

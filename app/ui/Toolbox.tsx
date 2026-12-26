@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import { count, dollars, PRICE } from "../../shared/board";
+import { coinsFor, count } from "../../shared/board";
 import { COLOR_NAMES, PALETTE } from "../../shared/palette";
 import type { Desk, Stamp, Tool } from "../state/desk";
 import { useChanges } from "../state/emitter";
@@ -31,7 +31,7 @@ export function Toolbox({ desk }: { desk: Desk }) {
   const { fresh, mine, taken } = draft.sorted();
 
   return (
-    <section className="toolbox" aria-label="Drawing tools" data-covers="bottom" inert={busy !== null}>
+    <section className="toolbox" aria-label="Drawing tools" data-covers="bottom" inert={busy}>
       {stamp ? (
         <StampSettings desk={desk} stamp={stamp} />
       ) : (
@@ -98,7 +98,7 @@ export function Toolbox({ desk }: { desk: Desk }) {
       {!stamp && (
         <button type="button" className="checkout" disabled={!draft.size} onClick={() => desk.openReceipt()}>
           <span>{taken.length ? `${count(taken.length, "pixel")} taken` : draft.size ? count(fresh + mine, "pixel") : "Nothing drawn yet"}</span>
-          <b>{fresh || !mine ? dollars(fresh * PRICE) : "Free"}</b>
+          {fresh + mine > 0 && <b>{fresh ? count(coinsFor(fresh), "coin") : "Free"}</b>}
         </button>
       )}
     </section>
@@ -144,7 +144,7 @@ function StampSettings({ desk, stamp }: { desk: Desk; stamp: Stamp }) {
         </>
       )}
       <p role="status">
-        {unknown.length ? `These cannot be written: ${unknown.join(" ")}` : pixels ? `${count(pixels, "pixel")}, ${dollars(pixels * PRICE)}. Drag it to its place on the board.` : "Write something."}
+        {unknown.length ? `These cannot be written: ${unknown.join(" ")}` : pixels ? `${count(pixels, "pixel")}, ${count(coinsFor(pixels), "coin")}. Drag it to its place on the board.` : "Write something."}
       </p>
       <div className="buttons">
         <button type="submit" className="main" disabled={!pixels}>

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { colorOf, count, HOME, placeOf, type Plot, SIZE } from "../../shared/board";
+import { coinsFor, colorOf, count, HOME, placeOf, type Plot, SIZE } from "../../shared/board";
 import { decodePixels, type Order } from "../../shared/order";
 import { PALETTE } from "../../shared/palette";
 import { loadSamples } from "../samples";
@@ -8,8 +8,6 @@ import { SERVER } from "../where";
 import { nameOf, short, when } from "./format";
 
 type Entry = Plot & { covered: boolean; art: string };
-
-const PAID = { coins: "arcade coins", usdc: "test USDC", house: "placed by you" };
 
 /** The key is only kept until this tab is closed. */
 const drawer = {
@@ -94,7 +92,7 @@ export function Admin() {
       for (const [i, { pixels, title, link }] of samples.entries()) {
         setNote(`Placing drawing ${i + 1} of ${samples.length}.`);
         try {
-          await ask("/api/paint", { pay: "house", title, link, pixels: toList(pixels) });
+          await ask("/api/paint", { house: true, title, link, pixels: toList(pixels) });
           placed++;
         } catch {
           // Somebody has bought pixels there, so this one is left out
@@ -156,7 +154,7 @@ export function Admin() {
                 </a>
               )}
               <small>
-                {count(entry.pixels, "pixel")} at {entry.x}, {entry.y}, {PAID[entry.paid]}, {when(entry.at)}
+                {count(entry.pixels, "pixel")} at {entry.x}, {entry.y}, {entry.paid === "house" ? "placed by you" : count(coinsFor(entry.pixels), "coin")}, {when(entry.at)}
               </small>
             </div>
             <div className="buttons">

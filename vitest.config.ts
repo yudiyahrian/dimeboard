@@ -11,12 +11,7 @@ export default defineConfig({
           cloudflareTest({
             wrangler: { configPath: "./wrangler.jsonc" },
             miniflare: {
-              bindings: {
-                PAY_TO: "0x1111111111111111111111111111111111111111",
-                ADMIN_KEY: "only for these tests, not a secret",
-                FACILITATOR_URL: "https://payments.test",
-                RPC_URL: "https://network.test",
-              },
+              bindings: { ADMIN_KEY: "only for these tests, not a secret" },
               // A small page, so that the tests do not depend on a build
               assets: { directory: "./tests/server/page", binding: "ASSETS" },
             },

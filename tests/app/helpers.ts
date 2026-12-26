@@ -42,7 +42,6 @@ export const plotOf = (change: Partial<Plot> = {}): Plot => ({
   height: 1,
   pixels: 1,
   paid: "coins",
-  tx: null,
   at: 0,
   ...change,
 });
@@ -53,7 +52,7 @@ export class FakeApi implements Api {
   seq = 0;
   loads = 0;
   plots: Plot[] = [];
-  answer: Me = { coins: 100, usdc: true, plots: [], wallets: [], places: "" };
+  answer: Me = { coins: 100, plots: [], places: "" };
   say: (message: Message) => void = () => {};
   connect: (isThere: boolean) => void = () => {};
   /** Holds the board back until a test lets it go. */
@@ -72,7 +71,6 @@ export class FakeApi implements Api {
   me = async () => this.answer;
   paint = async (): Promise<Bought> => ({ plot: null, bought: 0, repainted: 0 });
   rename = async () => plotOf();
-  addWallet = async () => this.answer;
   live(onMessage: (message: Message) => void, onState: (isThere: boolean) => void) {
     this.say = onMessage;
     this.connect = onState;

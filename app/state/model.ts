@@ -14,7 +14,7 @@ export class BoardModel extends Emitter {
   newest: Plot[] = [];
   /** Drawings that were taken down while this page was open. */
   readonly gone = new Set<number>();
-  me: Me = { coins: COINS_A_DAY, usdc: false, plots: [], wallets: [], places: "" };
+  me: Me = { coins: COINS_A_DAY, plots: [], places: "" };
   isLoaded = false;
   /** Fulfilled as soon as the board is there. */
   readonly arrival: Promise<void>;

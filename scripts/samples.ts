@@ -185,14 +185,14 @@ function sunflower() {
   });
 }
 
-function dime() {
-  const text = write("10¢", 1, 5)!;
+function coin() {
+  const text = write("10", 1, 7)!;
   const at = (x: number, y: number) => {
     const u = x - Math.round((90 - text.width) / 2);
-    const v = y - 33;
+    const v = y - Math.round((90 - text.height) / 2);
     return u >= 0 && v >= 0 && u < text.width && v < text.height && text.colors[v * text.width + u] === 1;
   };
-  return art("The first dime", 90, 90, (x, y) => {
+  return art("One coin, ten pixels", 90, 90, (x, y) => {
     const dx = x - 44.5;
     const dy = y - 44.5;
     const r = hypot(dx, dy);
@@ -515,7 +515,7 @@ const placed: [art: Art, x: number, y: number][] = [
   [sunset(), 330, 300],
   [clouds(), 436, 300],
   [sprite("claw-machine", 0, 72, "Claw machine", 1, `${ARCADE}/claw-machine`), 658, 300],
-  [dime(), 436, 356],
+  [coin(), 436, 356],
   [mandelbrot(), 532, 356],
   [batik(), 330, 406],
   [city(), 434, 452],

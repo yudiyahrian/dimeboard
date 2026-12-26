@@ -6,14 +6,11 @@ import { admin, as, board, buy, calm, get, inside, ORIGIN, paint, post, row, SIT
 beforeEach(() => reset());
 
 describe("the board", () => {
-  it("starts empty and tells programs how to use it", async () => {
+  it("starts empty", async () => {
     const { colors, seq } = await board();
     expect(colors.length).toBe(1_000_000);
     expect(colors.every((color) => color === 0)).toBe(true);
     expect(seq).toBe(0);
-    const { body } = await get("/api");
-    expect(body).toMatchObject({ size: 1000, cents_per_pixel: 10, sold: 0 });
-    expect(body.palette).toHaveLength(48);
   });
 
   it("sells free pixels, and everybody sees them at once", async () => {
@@ -22,7 +19,7 @@ describe("the board", () => {
     expect(status).toBe(200);
     expect(body).toMatchObject({ bought: 4, repainted: 0, coins: 99 });
     expect(body.plot).toMatchObject({ id: 1, title: "My first drawing", link: "https://example.com/me", x: 10, y: 20, width: 3, height: 2, pixels: 4, paid: "coins" });
-    expect(JSON.stringify(body)).not.toMatch(/owner|payer/);
+    expect(JSON.stringify(body)).not.toContain("owner");
 
     const { at, seq } = await board();
     expect([at(10, 20), at(12, 20), at(13, 20), at(10, 21), at(11, 21)]).toEqual([6, 6, 0, 48, 0]);
@@ -69,7 +66,7 @@ describe("the board", () => {
     await buy("a", row(998, 999, 2), { title: "Corner" });
     await buy("b", row(990, 999, 8));
     const { body } = await get("/api/me", as("a"));
-    expect(body).toMatchObject({ coins: 99, usdc: true, wallets: [], plots: [{ id: 1, title: "Corner", covered: false }] });
+    expect(body).toMatchObject({ coins: 99, plots: [{ id: 1, title: "Corner", covered: false }] });
     expect([...decodePixels(body.places)]).toEqual([999_998, 999_999]);
     expect((await get("/api/me")).body).toMatchObject({ coins: 100, plots: [], places: "" });
   });
@@ -83,7 +80,7 @@ describe("the board", () => {
     expect(body.message).toBe("One person can spend 100 coins a day, and you have 1 left for today.");
     expect((await buy("a", row(0, 3, 10))).body.coins).toBe(0);
     expect((await paint(row(0, 3, 10, 9), {}, as("a"))).body.repainted).toBe(10); // Still free
-    expect((await paint(row(0, 5, 1), { pay: "coins" })).status).toBe(401);
+    expect((await paint(row(0, 5, 1))).status).toBe(401);
 
     const now = Date.now();
     const clock = vi.spyOn(Date, "now").mockReturnValue(now + 86_400_000);
@@ -181,7 +178,7 @@ describe("orders that make no sense", () => {
     ["a link without a site", { pixels: [[0, 0, 1]], link: "https://localhost" }, "does not work"],
     ["a long link", { pixels: [[0, 0, 1]], link: `https://example.com/${"x".repeat(200)}` }, "200 characters"],
   ])("refuses %s", async (_, body, reason) => {
-    const { status, body: said } = await post("/api/paint", { pay: "coins", ...body }, as("a"));
+    const { status, body: said } = await post("/api/paint", body, as("a"));
     expect(status).toBe(400);
     expect(said.message).toContain(reason);
     expect((await board()).seq).toBe(0);
@@ -198,7 +195,7 @@ describe("orders that make no sense", () => {
 
   it("allows a full order of 10,000 pixels", async () => {
     const pixels = Array.from({ length: 10_000 }, (_, i) => [900 + (i % 100), 900 + Math.floor(i / 100), 1 + (i % 48)]);
-    const { status, body } = await paint(pixels, { pay: "house" }, admin);
+    const { status, body } = await paint(pixels, { house: true }, admin);
     expect(status).toBe(200);
     expect(body.plot).toMatchObject({ pixels: 10_000, width: 100, height: 100, paid: "house" });
   });
@@ -208,7 +205,7 @@ describe("orders that make no sense", () => {
     const results = [];
     for (let i = 0; i < 42; i++) results.push((await buy("a", [[i, 0, 1]])).status);
     expect(results.filter((status) => status === 429)).toHaveLength(2);
-    const elsewhere = await paint([[100, 0, 1]], { pay: "coins" }, { ...as("b"), "CF-Connecting-IP": "203.0.113.9" });
+    const elsewhere = await paint([[100, 0, 1]], {}, { ...as("b"), "CF-Connecting-IP": "203.0.113.9" });
     expect(elsewhere.status).toBe(200);
   });
 });
@@ -230,7 +227,7 @@ describe("the owner of the site", () => {
     await calm();
     expect((await get("/api/admin")).status).toBe(403);
     expect((await get("/api/admin", admin)).status).toBe(200);
-    expect((await paint(row(0, 0, 1), { pay: "house" }, as("a"))).status).toBe(403);
+    expect((await paint(row(0, 0, 1), { house: true }, as("a"))).status).toBe(403);
     for (let i = 0; i < 10; i++) expect((await get("/api/admin", { "X-Admin-Key": `guess ${i}` })).status).toBe(403);
     // Now even the right one has to wait, otherwise guessing would work after all
     expect((await get("/api/admin", admin)).status).toBe(429);
@@ -239,7 +236,7 @@ describe("the owner of the site", () => {
 
   it("can place more drawings in a minute than anybody else", async () => {
     const results = [];
-    for (let i = 0; i < 45; i++) results.push((await paint(row(0, i, 2), { pay: "house" }, admin)).status);
+    for (let i = 0; i < 45; i++) results.push((await paint(row(0, i, 2), { house: true }, admin)).status);
     expect(new Set(results)).toEqual(new Set([200]));
   });
 
@@ -311,7 +308,7 @@ describe("pictures", () => {
     expect(html).toContain("31 pixels for 4 coins, at 0, 0.");
     expect(html).toContain("<title>Cat &quot;&lt;script&gt;".replaceAll("&quot;", '"'));
     expect(html).toContain('content="Cat &quot;<script>alert(1)</script>&quot; on Dimeboard"'); // Harmless inside of quotes
-    await paint(row(9, 9, 2), { pay: "house", title: "Sample" }, admin);
+    await paint(row(9, 9, 2), { house: true, title: "Sample" }, admin);
     expect(await (await SELF.fetch(url("/p/2"))).text()).toContain("2 pixels, at 9, 9.");
     const plain = await (await SELF.fetch(url("/p/99"))).text();
     expect(plain).toContain(`content="${ORIGIN}/dimeboard/board.png"`);
@@ -324,7 +321,9 @@ describe("pictures", () => {
     for (const path of ["/assets/old.js", "/p/x", "/p/5/more", "x", ".png"]) expect((await SELF.fetch(url(path))).status, path).toBe(404);
     for (const path of ["/api", "/admin", "/wp-admin"]) expect((await SELF.fetch(ORIGIN + path)).status, path).toBe(404);
     const start = await SELF.fetch(`${ORIGIN}/`, { redirect: "manual" });
-    expect([start.status, start.headers.get("Location")]).toEqual([302, `${ORIGIN}/dimeboard`]);
+    expect([start.status, start.headers.get("Location")]).toEqual([302, `${SITE}/dimeboard`]);
+    const local = await SELF.fetch("http://localhost:8787/", { redirect: "manual" });
+    expect([local.status, local.headers.get("Location")]).toEqual([302, "http://localhost:8787/dimeboard"]);
   });
 });
 
@@ -335,6 +334,7 @@ describe("as a part of another website", () => {
     expect(html).toContain(`name="server" content="${ORIGIN}"`);
     expect(html).toContain(`name="site" content="${SITE}"`);
     expect(page.headers.get("Content-Security-Policy")).toContain("connect-src https://dimeboard.test wss://dimeboard.test;");
+    expect(page.headers.get("Cache-Control")).toContain("no-transform");
     expect([page.headers.get("X-Robots-Tag"), (await SELF.fetch(url("/admin"))).headers.get("X-Robots-Tag")]).toEqual([null, "noindex"]);
   });
 
@@ -351,15 +351,15 @@ describe("as a part of another website", () => {
   it("lets the page ask and read the answers", async () => {
     const question = await SELF.fetch(url("/api/paint"), {
       method: "OPTIONS",
-      headers: { Origin: SITE, "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "authorization,content-type,payment-signature" },
+      headers: { Origin: SITE, "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "authorization,content-type" },
     });
     expect(question.status).toBe(204);
-    expect(question.headers.get("Access-Control-Allow-Headers")!.toLowerCase().split(", ")).toEqual(expect.arrayContaining(["authorization", "content-type", "payment-signature"]));
+    expect(question.headers.get("Access-Control-Allow-Headers")!.toLowerCase().split(", ")).toEqual(expect.arrayContaining(["authorization", "content-type"]));
     expect(question.headers.get("Access-Control-Allow-Methods")).toContain("PATCH");
     const colors = await SELF.fetch(url("/api/board"));
     expect(colors.headers.get("Access-Control-Expose-Headers")).toContain("X-Board-Seq");
     // Refusals as well, because the page shows what is wrong
-    for (const { headers } of [colors, await get("/api"), await get("/api/nothing"), await buy("a", [[0, 0, 1]]), await buy("b", [[0, 0, 99]])])
+    for (const { headers } of [colors, await get("/api/me"), await get("/api/nothing"), await buy("a", [[0, 0, 1]]), await buy("b", [[0, 0, 99]])])
       expect(headers.get("Access-Control-Allow-Origin")).toBe("*");
   });
 });

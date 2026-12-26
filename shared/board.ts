@@ -6,12 +6,10 @@ export const HOME = "/dimeboard";
 /** The board is a square with this many pixels on each side. */
 export const SIZE = 1000;
 export const PLACES = SIZE * SIZE;
-/** What one pixel costs, in cents. */
-export const PRICE = 10;
 /** The most pixels that can be painted in one go. */
 export const MOST = 10_000;
-/** What a coin from the arcade is worth, in cents. */
-export const COIN = 100;
+/** How many pixels one coin from the arcade buys. */
+export const PER_COIN = 10;
 /** How many coins one person can spend on a day. */
 export const COINS_A_DAY = 100;
 export const LONGEST_TITLE = 50;
@@ -22,8 +20,8 @@ export const FREE = 0;
 /** The color number of a pixel that the owner of the site has covered. */
 export const COVERED = 255;
 
-/** Coins from the arcade, test USDC, or put there by the owner of the site. */
-export type Paid = "coins" | "usdc" | "house";
+/** Bought with coins from the arcade, or put there by the owner of the site. */
+export type Paid = "coins" | "house";
 
 /** What everybody may know about a drawing. */
 export interface Plot {
@@ -37,8 +35,6 @@ export interface Plot {
   /** How many pixels were bought with it. */
   pixels: number;
   paid: Paid;
-  /** The transaction on the test network, if test USDC paid for it. */
-  tx: string | null;
   /** When it was bought, in milliseconds. */
   at: number;
 }
@@ -85,10 +81,7 @@ export function frame(places: Iterable<number>) {
   return { x: left, y: top, width: right - left + 1, height: bottom - top + 1 };
 }
 
-/** What some pixels cost in coins. There is no change. */
-export const coinsFor = (pixels: number) => Math.ceil((pixels * PRICE) / COIN);
-
-export const dollars = (cents: number) =>
-  `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+/** What some pixels cost. There is no change. */
+export const coinsFor = (pixels: number) => Math.ceil(pixels / PER_COIN);
 
 export const count = (n: number, thing: string) => `${n.toLocaleString("en-US")} ${thing}${n === 1 ? "" : "s"}`;

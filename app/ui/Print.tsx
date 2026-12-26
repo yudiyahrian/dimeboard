@@ -1,5 +1,5 @@
 import { type RefObject } from "react";
-import { COIN, count, HOME, PRICE, SIZE } from "../../shared/board";
+import { count, HOME, SIZE } from "../../shared/board";
 import type { Desk } from "../state/desk";
 import { useChanges } from "../state/emitter";
 import { ARCADE, ELSEWHERE } from "../where";
@@ -16,7 +16,7 @@ export function Print({ desk, ref }: { desk: Desk; ref: RefObject<HTMLDivElement
   return (
     <div className="print" ref={ref} hidden={desk.mode === "draw" || desk.selected !== null}>
       <h1>Dimeboard</h1>
-      <p className="claim">One million pixels. Ten cents each.</p>
+      <p className="claim">One million pixels. Ten for a coin.</p>
       <p className="about">
         Draw something, buy the pixels it is made of, and it stays on this board with your title and your link. You can repaint your own pixels for free.
       </p>
@@ -27,7 +27,7 @@ export function Print({ desk, ref }: { desk: Desk; ref: RefObject<HTMLDivElement
         </p>
       )}
       <p className="honest">
-        You pay with coins from <a href={ARCADE}>the arcade</a>, not with real money. One coin buys {COIN / PRICE} pixels, and you have {purse.coins}.
+        You pay with coins that you win in <a href={ARCADE}>the arcade</a>, not with real money. You have {count(purse.coins, "coin")}.
         {ELSEWHERE && (
           <>
             {" "}

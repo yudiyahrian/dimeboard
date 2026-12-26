@@ -68,7 +68,7 @@ export function App({ desk, onReady }: { desk: Desk; onReady: () => void }) {
       {isDrawing ? (
         <>
           <Receipt desk={desk} />
-          <button type="button" className="leave on-phone" data-covers="top" aria-label="Stop drawing" onClick={() => desk.stopDrawing()} disabled={desk.busy !== null}>
+          <button type="button" className="leave on-phone" data-covers="top" aria-label="Stop drawing" onClick={() => desk.stopDrawing()} disabled={desk.busy}>
             <Icon.Close />
           </button>
           <Toolbox desk={desk} />

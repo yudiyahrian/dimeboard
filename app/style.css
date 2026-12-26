@@ -479,7 +479,7 @@ svg {
   }
 }
 
-/* Paper: everything about money is on it */
+/* Paper: everything about buying is on it */
 
 .paper,
 .sheet {
@@ -688,15 +688,6 @@ svg {
     margin-left: auto;
     text-align: right;
   }
-
-  .receipt & li > :nth-child(3) {
-    margin-left: auto;
-  }
-
-  .receipt & li > :nth-child(4) {
-    min-width: 4.6em;
-    margin-left: 0;
-  }
 }
 
 @keyframes print-line {
@@ -794,46 +785,6 @@ svg {
 .paper-content:has(.foot) {
   padding-bottom: 0;
   scroll-padding-bottom: 96px;
-}
-
-.ways,
-.wallets {
-  display: grid;
-  border: 1.5px solid var(--line);
-  border-radius: 8px;
-
-  label {
-    display: flex;
-    align-items: center;
-    gap: 9px;
-    min-height: 44px;
-    padding: 0 12px;
-    cursor: pointer;
-
-    & + label {
-      border-top: 1.5px solid var(--line);
-    }
-
-    &:has(:focus-visible) {
-      outline: 3px solid var(--card);
-      outline-offset: -3px;
-      border-radius: 8px;
-    }
-  }
-
-  input {
-    width: 18px;
-    height: 18px;
-    margin: 0;
-    accent-color: var(--card);
-    outline: none;
-  }
-
-  span {
-    margin-left: auto;
-    color: var(--soft);
-    font-weight: 400;
-  }
 }
 
 .stamp-place {

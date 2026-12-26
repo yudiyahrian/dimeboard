@@ -2,7 +2,7 @@
   "name": "dimeboard",
   "version": "1.0.0",
   "private": true,
-  "description": "A board of one million pixels. Draw on it and pay ten cents per pixel, with coins from an arcade or test USDC.",
+  "description": "A board of one million pixels. Draw on it and pay with coins from an arcade, one for ten pixels.",
   "type": "module",
   "engines": {
     "node": ">=22.18"
@@ -17,10 +17,8 @@
   },
   "dependencies": {
     "@fontsource-variable/national-park": "^6.0.0",
-    "@x402/core": "^2.35.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "viem": "^2.58.15"
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.13.2",
@@ -29,7 +27,6 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",
-    "@x402/evm": "^2.35.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vitest": "^5.1.2",

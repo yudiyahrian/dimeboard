@@ -13,9 +13,7 @@
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["BoardRoom"] }],
   "vars": {
     // This website shows the board under its own address, and its arcade gives out the coins
-    "SITE": "https://www.yudiya.my.id",
-    "FACILITATOR_URL": "https://x402.org/facilitator",
-    "RPC_URL": "https://sepolia.base.org"
+    "SITE": "https://www.yudiya.my.id"
   },
   "observability": { "enabled": true }
 }
