@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { count, dollars, LONGEST_LINK, LONGEST_TITLE, PRICE } from "../../shared/board";
+import { coinsFor, count, dollars, LONGEST_LINK, LONGEST_TITLE, type Plot, PRICE } from "../../shared/board";
 import { EXPLORER } from "../../shared/network";
 import type { Desk } from "../state/desk";
 import { useChanges } from "../state/emitter";
@@ -44,7 +44,7 @@ export function Card({ desk }: { desk: Desk }) {
       <ul className="lines">
         <li>
           <span>{count(plot.pixels, "pixel")}</span>
-          <span>{plot.paid === "house" ? "free" : dollars(plot.pixels * PRICE)}</span>
+          <span>{priceOf(plot)}</span>
         </li>
         <li>
           <span>Size</span>
@@ -70,7 +70,7 @@ export function Card({ desk }: { desk: Desk }) {
                 test USDC
               </a>
             ) : (
-              <span>{plot.paid === "usdc" ? "test USDC" : "play money"}</span>
+              <span>{plot.paid === "usdc" ? "test USDC" : "arcade coins"}</span>
             )}
           </li>
         )}
@@ -83,11 +83,9 @@ export function Card({ desk }: { desk: Desk }) {
         </p>
       )}
       <div className="buttons">
-        {!board.api.isDemo && (
-          <button type="button" className={isMine ? "main" : ""} onClick={() => void share(desk, board.api.linkTo(plot), nameOf(plot))}>
-            Share
-          </button>
-        )}
+        <button type="button" className={isMine ? "main" : ""} onClick={() => void share(desk, board.api.linkTo(plot), nameOf(plot))}>
+          Share
+        </button>
         {isMine && (
           <>
             <button type="button" onClick={() => desk.startDrawing(plot)}>
@@ -103,6 +101,11 @@ export function Card({ desk }: { desk: Desk }) {
       </div>
     </Paper>
   );
+}
+
+function priceOf({ paid, pixels }: Plot) {
+  if (paid === "coins") return count(coinsFor(pixels), "coin");
+  return paid === "usdc" ? dollars(pixels * PRICE) : "free";
 }
 
 async function share(desk: Desk, url: string, title: string) {

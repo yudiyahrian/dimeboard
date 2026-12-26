@@ -11,6 +11,7 @@ export function fakeBrowser({ still = true } = {}) {
     setItem: (name: string, value: string) => void kept.set(name, value),
     removeItem: (name: string) => void kept.delete(name),
   });
+  vi.stubGlobal("addEventListener", () => {});
   vi.stubGlobal("matchMedia", () => ({ matches: still }));
   vi.stubGlobal("document", { visibilityState: "visible" });
   // Frames run one after the other, 16 milliseconds apart
@@ -40,7 +41,7 @@ export const plotOf = (change: Partial<Plot> = {}): Plot => ({
   width: 1,
   height: 1,
   pixels: 1,
-  paid: "play",
+  paid: "coins",
   tx: null,
   at: 0,
   ...change,
@@ -48,12 +49,11 @@ export const plotOf = (change: Partial<Plot> = {}): Plot => ({
 
 /** A server that says what a test wants it to say. */
 export class FakeApi implements Api {
-  readonly isDemo = false;
   colors = new Uint8Array(PLACES);
   seq = 0;
   loads = 0;
   plots: Plot[] = [];
-  answer: Me = { play: 5_000, usdc: true, plots: [], wallets: [], places: "" };
+  answer: Me = { coins: 100, usdc: true, plots: [], wallets: [], places: "" };
   say: (message: Message) => void = () => {};
   connect: (isThere: boolean) => void = () => {};
   /** Holds the board back until a test lets it go. */

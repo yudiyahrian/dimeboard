@@ -2,7 +2,8 @@ import { DurableObject } from "cloudflare:workers";
 import { encodePaymentRequiredHeader, encodePaymentResponseHeader, HTTPFacilitatorClient } from "@x402/core/http";
 import { type PaymentRequired, type PaymentRequirements, type SettleResponse, SettleError, VerifyError } from "@x402/core/types";
 import {
-  colorOf, count, COVERED, dollars, FREE, frame, MOST, pack, type Paid, type Pixels, placeAt, placeOf, PLAY_MONEY, type Plot, PRICE, SIZE, sort,
+  coinsFor, COINS_A_DAY, colorOf, count, COVERED, dollars, FREE, frame, HOME, MOST, pack, type Paid, type Pixels, placeAt, placeOf, type Plot, PRICE,
+  SIZE, sort,
 } from "../shared/board";
 import { NETWORK, NETWORK_NAME } from "../shared/network";
 import { type Change, encodePixels, type Message, type Order, readLink, readOrder, readTitle, Refusal } from "../shared/order";
@@ -12,11 +13,15 @@ import type { Env } from "./env";
 import { Limits, networkOf } from "./limits";
 import { checkFit, explain, isAddress, neverSent, type Payment, readPayment, requirement } from "./payment";
 import { png } from "./png";
+import { ANYWHERE } from "./sharing";
 import { type PaidOrder, Store, type StoredPlot } from "./store";
 import { hasSigned, isFresh, loginMessage } from "./wallet";
 
-/** How many people from one network can start with play money on one day. */
-const GRANTS = 20;
+/**
+ * Coins lie in the browser of a visitor, where a programmer can make up as many as they like. So one person can only spend
+ * some of them on a day, and all people of one network together can spend this many.
+ */
+const COINS_PER_NETWORK = 300;
 const LONGEST_BODY = 400_000;
 /** A shorter admin key could be guessed. */
 const SHORTEST_ADMIN_KEY = 16;
@@ -75,7 +80,7 @@ export class BoardRoom extends DurableObject<Env> {
   }
 
   private route(request: Request): Response | Promise<Response> {
-    const { pathname } = new URL(request.url);
+    const pathname = new URL(request.url).pathname.slice(HOME.length);
     const [, id] = /\/(\d{1,9})(?:\.png)?$/.exec(pathname) ?? [];
     switch (`${request.method} ${pathname.replace(/\/\d{1,9}(?=\.png$|$)/, "/:id")}`) {
       case "GET /api":
@@ -127,9 +132,9 @@ export class BoardRoom extends DurableObject<Env> {
       sold: this.sold(),
       palette: PALETTE.slice(1),
       buy: {
-        request: `POST ${new URL("/api/paint", request.url).href}`,
+        request: `POST ${addressOf(request, "/api/paint")}`,
         body: { pixels: [[412, 87, 6]], title: "optional", link: "optional" },
-        note: "A pixel is [x, y, color], and colors count from 1. Pay with x402 (test USDC), or send a secret of 43 letters as Authorization: Bearer and add \"pay\": \"play\".",
+        note: "A pixel is [x, y, color], and colors count from 1. Pay with x402. To repaint your pixels later, send a secret of 43 letters as Authorization: Bearer with every request.",
         test_usdc: this.payTo() ? { network: NETWORK, name: NETWORK_NAME, pay_to: this.payTo() } : null,
       },
     });
@@ -151,7 +156,7 @@ export class BoardRoom extends DurableObject<Env> {
     const seq = this.seq;
     this.snapshot ??= new Response(new Blob([this.view()]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer();
     return new Response(await this.snapshot, {
-      headers: { "Content-Type": "application/octet-stream", "Cache-Control": "no-store", "X-Board-Seq": String(seq) },
+      headers: { ...ANYWHERE, "Content-Type": "application/octet-stream", "Cache-Control": "no-store", "X-Board-Seq": String(seq) },
     });
   }
 
@@ -266,12 +271,17 @@ export class BoardRoom extends DurableObject<Env> {
     const { owner } = await this.who(request);
     const plots = owner ? this.store.plotsOf(owner) : [];
     return answer({
-      play: (owner ? this.store.playMoney(owner) : undefined) ?? PLAY_MONEY,
+      coins: this.coinsLeft(owner),
       usdc: this.payTo() !== null,
       plots: plots.map((plot) => ({ ...open(plot), covered: plot.covered })),
       wallets: owner ? this.store.walletsOf(owner) : [],
       places: encodePixels(this.placesOf(plots)),
     });
+  }
+
+  /** How many coins somebody can still spend today. */
+  private coinsLeft(owner: string | null): number {
+    return COINS_A_DAY - (owner ? this.store.coinsSpent(owner, today()) : 0);
   }
 
   /** The places of some drawings. This walks over the board once, however many there are and however far they reach. */
@@ -312,7 +322,7 @@ export class BoardRoom extends DurableObject<Env> {
     const order = readOrder(body);
     const header = request.headers.get("PAYMENT-SIGNATURE");
     const payment = header ? readPayment(header) : null;
-    const network = body.pay === "play" ? await this.hideNetwork(request) : "";
+    const network = body.pay === "coins" ? await this.hideNetwork(request) : "";
     const drawing = payment ? await scramble(encodePixels(order.pixels.slice().sort())) : "";
     // From here on nothing is awaited until the pixels are sold or reserved
 
@@ -340,32 +350,28 @@ export class BoardRoom extends DurableObject<Env> {
       this.apply(order.pixels, () => ({}));
       return answer({ plot: null, bought: 0, repainted: mine });
     }
-    const price = fresh * PRICE;
 
     if (body.pay === "house") {
       if (!visitor.isAdmin) throw new Refusal(403, "not_admin", "Only the owner of this site can do this.");
       return this.receipt(this.sell(order, "house", visitor.owner), fresh, mine);
     }
 
-    if (body.pay === "play") {
-      if (!visitor.owner) throw new Refusal(401, "no_key", "Play money needs a key: send a secret of 43 letters as Authorization: Bearer.");
-      const owner = visitor.owner;
-      let money = this.store.playMoney(owner);
-      if (money === undefined) {
-        if (this.store.countGrant(network, Math.floor(Date.now() / 86_400_000)) > GRANTS)
-          throw new Refusal(429, "no_play_money", "Many people from your network have started with play money today. Come back tomorrow.");
-        money = PLAY_MONEY;
-      }
-      if (money < price)
-        throw new Refusal(402, "no_play_money", `This costs ${dollars(price)}, and you have ${dollars(money)} of play money left.`, { play: money });
-      const left = money - price;
-      const plot = this.sell(order, "play", owner, { also: () => this.store.setPlayMoney(owner, left) });
-      return this.receipt(plot, fresh, mine, { play: left });
+    if (body.pay === "coins") {
+      const { owner } = visitor;
+      if (!owner) throw new Refusal(401, "no_key", "Paying with coins needs a key: send a secret of 43 letters as Authorization: Bearer.");
+      const coins = coinsFor(fresh);
+      const left = this.coinsLeft(owner);
+      if (coins > left)
+        throw new Refusal(429, "enough_today", `One person can spend ${COINS_A_DAY} coins a day, and you have ${left} left for today.`, { coins: left });
+      if (coins > COINS_PER_NETWORK - this.store.coinsSpent(network, today()))
+        throw new Refusal(429, "enough_today", "Many coins have been spent from your network today. Come back tomorrow.");
+      const also = () => [owner, network].forEach((who) => this.store.spendCoins(who, today(), coins));
+      return this.receipt(this.sell(order, "coins", owner, { also }), fresh, mine, { coins: left - coins });
     }
 
-    if (body.pay !== undefined && body.pay !== "usdc") throw new Refusal(400, "bad_order", 'Pay with "play" or "usdc".');
+    if (body.pay !== undefined && body.pay !== "usdc") throw new Refusal(400, "bad_order", 'Pay with "coins" or "usdc".');
     const payTo = this.payTo();
-    if (!payTo) throw new Refusal(400, "no_usdc", "This board only takes play money at the moment.");
+    if (!payTo) throw new Refusal(400, "no_usdc", "This board only takes coins at the moment.");
     const need = requirement(fresh, payTo);
     if (!payment) return this.askForPayment(request, need, fresh);
     checkFit(payment, need);
@@ -377,7 +383,7 @@ export class BoardRoom extends DurableObject<Env> {
       x402Version: 2,
       error: problem ?? "Payment required",
       resource: {
-        url: new URL("/api/paint", request.url).href,
+        url: addressOf(request, "/api/paint"),
         description: `${count(pixels, "pixel")} on Dimeboard`,
         mimeType: "application/json",
       },
@@ -569,7 +575,7 @@ export class BoardRoom extends DurableObject<Env> {
   /** The wallet that gets the money, if there is one. */
   private payTo(): string | null {
     const { PAY_TO } = this.env;
-    if (PAY_TO && !isAddress(PAY_TO.trim())) console.error("PAY_TO is not the address of a wallet, so the board only takes play money.");
+    if (PAY_TO && !isAddress(PAY_TO.trim())) console.error("PAY_TO is not the address of a wallet, so the board only takes coins.");
     return PAY_TO && isAddress(PAY_TO.trim()) ? PAY_TO.trim() : null;
   }
 
@@ -604,7 +610,13 @@ export class BoardRoom extends DurableObject<Env> {
     const { owner } = await this.who(request);
     if (!owner || !isAddress(address)) throw new Refusal(400, "bad_wallet", "This needs a key and the address of a wallet.");
     const at = Date.now();
-    return answer({ message: loginMessage(url.origin, address, owner, at), at });
+    return answer({ message: loginMessage(this.siteOf(request), address, owner, at), at });
+  }
+
+  /** The website that somebody sees while they sign. Wallets compare it with the message, and only two are right. */
+  private siteOf(request: Request): string {
+    const { SITE } = this.env;
+    return request.headers.get("Origin") === SITE ? SITE : new URL(request.url).origin;
   }
 
   private async addWallet(request: Request): Promise<Response> {
@@ -613,7 +625,7 @@ export class BoardRoom extends DurableObject<Env> {
     const { owner } = await this.who(request);
     if (!owner || !isAddress(address) || typeof at !== "number") throw new Refusal(400, "bad_wallet", "This needs a key and the address of a wallet.");
     if (!isFresh(at)) throw new Refusal(403, "bad_wallet", "Confirming took too long. Try again.");
-    const message = loginMessage(new URL(request.url).origin, address, owner, at);
+    const message = loginMessage(this.siteOf(request), address, owner, at);
     if (!(await hasSigned(this.env.RPC_URL, address, message, signature)))
       throw new Refusal(403, "bad_wallet", "The signature does not belong to this wallet.");
     this.store.addWallet(owner, address.toLowerCase());
@@ -666,13 +678,17 @@ export class BoardRoom extends DurableObject<Env> {
   }
 }
 
+const today = () => Math.floor(Date.now() / 86_400_000);
+
+const addressOf = (request: Request, path: string) => new URL(HOME + path, request.url).href;
+
 /** What everybody may know about a drawing. Who owns it is not part of that. */
 function open({ id, title, link, x, y, width, height, pixels, paid, tx, at }: Omit<StoredPlot, "covered" | "owner" | "payer">): Plot {
   return { id, title, link, x, y, width, height, pixels, paid, tx, at };
 }
 
 function answer(data: object, status = 200, headers: Record<string, string> = {}): Response {
-  return Response.json(data, { status, headers: { "Cache-Control": "no-store", ...headers } });
+  return Response.json(data, { status, headers: { ...ANYWHERE, "Cache-Control": "no-store", ...headers } });
 }
 
 async function picture(data: Promise<ArrayBuffer>): Promise<Response> {

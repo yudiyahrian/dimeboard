@@ -1,7 +1,7 @@
 import { evictDurableObject, reset, SELF } from "cloudflare:test";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { decodePixels } from "../../shared/order";
-import { admin, as, board, calm, get, inside, ORIGIN, paint, play, post, row, stub, watch } from "./helpers";
+import { admin, as, board, buy, calm, get, inside, ORIGIN, paint, post, row, SITE, stub, url, watch } from "./helpers";
 
 beforeEach(() => reset());
 
@@ -18,10 +18,10 @@ describe("the board", () => {
 
   it("sells free pixels, and everybody sees them at once", async () => {
     const other = await watch();
-    const { status, body } = await play("a", [...row(10, 20, 3), [10, 21, 48]], { title: "  My \n first\u202e drawing ", link: "example.com/me" });
+    const { status, body } = await buy("a", [...row(10, 20, 3), [10, 21, 48]], { title: "  My \n first\u202e drawing ", link: "example.com/me" });
     expect(status).toBe(200);
-    expect(body).toMatchObject({ bought: 4, repainted: 0, play: 5_000 - 40 });
-    expect(body.plot).toMatchObject({ id: 1, title: "My first drawing", link: "https://example.com/me", x: 10, y: 20, width: 3, height: 2, pixels: 4, paid: "play" });
+    expect(body).toMatchObject({ bought: 4, repainted: 0, coins: 99 });
+    expect(body.plot).toMatchObject({ id: 1, title: "My first drawing", link: "https://example.com/me", x: 10, y: 20, width: 3, height: 2, pixels: 4, paid: "coins" });
     expect(JSON.stringify(body)).not.toMatch(/owner|payer/);
 
     const { at, seq } = await board();
@@ -36,28 +36,28 @@ describe("the board", () => {
   });
 
   it("never sells a pixel twice", async () => {
-    await play("a", row(0, 0, 5));
-    const { status, body } = await play("b", row(3, 0, 5, 9));
+    await buy("a", row(0, 0, 5));
+    const { status, body } = await buy("b", row(3, 0, 5, 9));
     expect(status).toBe(409);
     expect(body).toMatchObject({ error: "taken", places: [3, 4] });
     const { at } = await board();
     expect([at(4, 0), at(5, 0)]).toEqual([6, 0]);
-    expect((await get("/api/me", as("b"))).body.play).toBe(5_000);
+    expect((await get("/api/me", as("b"))).body.coins).toBe(100);
   });
 
   it("lets many people buy the same pixel at the same time, and one of them gets it", async () => {
     const letters = [..."abcdefghijklmnopqrst"];
-    const results = await Promise.all(letters.map((letter) => play(letter, row(500, 500, 10))));
+    const results = await Promise.all(letters.map((letter) => buy(letter, row(500, 500, 10))));
     expect(results.filter((r) => r.status === 200)).toHaveLength(1);
     expect(results.filter((r) => r.status === 409)).toHaveLength(19);
   });
 
   it("lets owners repaint for free, together with new pixels that they pay for", async () => {
-    await play("a", row(0, 0, 5));
+    await buy("a", row(0, 0, 5));
     const repaint = await paint(row(0, 0, 5, 12), {}, as("a"));
     expect(repaint.body).toEqual({ plot: null, bought: 0, repainted: 5 });
-    const more = await play("a", row(3, 0, 4, 20));
-    expect(more.body).toMatchObject({ bought: 2, repainted: 2, play: 5_000 - 50 - 20, plot: { id: 2, x: 5, width: 2, pixels: 2 } });
+    const more = await buy("a", row(3, 0, 4, 20));
+    expect(more.body).toMatchObject({ bought: 2, repainted: 2, coins: 98, plot: { id: 2, x: 5, width: 2, pixels: 2 } });
     const { at } = await board();
     expect([0, 1, 2, 3, 4, 5, 6, 7].map((x) => at(x, 0))).toEqual([12, 12, 12, 20, 20, 20, 20, 0]);
     // Somebody else, and somebody without a key
@@ -66,35 +66,42 @@ describe("the board", () => {
   });
 
   it("shows owners what is theirs", async () => {
-    await play("a", row(998, 999, 2), { title: "Corner" });
-    await play("b", row(990, 999, 8));
+    await buy("a", row(998, 999, 2), { title: "Corner" });
+    await buy("b", row(990, 999, 8));
     const { body } = await get("/api/me", as("a"));
-    expect(body).toMatchObject({ play: 4_980, usdc: true, wallets: [], plots: [{ id: 1, title: "Corner", covered: false }] });
+    expect(body).toMatchObject({ coins: 99, usdc: true, wallets: [], plots: [{ id: 1, title: "Corner", covered: false }] });
     expect([...decodePixels(body.places)]).toEqual([999_998, 999_999]);
-    expect((await get("/api/me")).body).toMatchObject({ play: 5_000, plots: [], places: "" });
+    expect((await get("/api/me")).body).toMatchObject({ coins: 100, plots: [], places: "" });
   });
 
-  it("stops when the play money is spent", async () => {
-    expect((await play("a", row(0, 0, 499))).status).toBe(200);
-    const { status, body } = await play("a", row(0, 1, 2));
-    expect(status).toBe(402);
-    expect(body.message).toBe("This costs $0.20, and you have $0.10 of play money left.");
-    expect((await play("a", row(0, 1, 1))).body.play).toBe(0);
-    expect((await paint(row(0, 5, 1), { pay: "play" })).status).toBe(401);
+  it("takes one coin for ten pixels, and stops at 100 coins a day", async () => {
+    expect((await buy("a", row(0, 0, 1))).body.coins).toBe(99);
+    expect((await buy("a", row(0, 1, 11))).body.coins).toBe(97);
+    expect((await buy("a", row(0, 2, 960))).body.coins).toBe(1);
+    const { status, body } = await buy("a", row(0, 3, 11));
+    expect([status, body.error, body.coins]).toEqual([429, "enough_today", 1]);
+    expect(body.message).toBe("One person can spend 100 coins a day, and you have 1 left for today.");
+    expect((await buy("a", row(0, 3, 10))).body.coins).toBe(0);
+    expect((await paint(row(0, 3, 10, 9), {}, as("a"))).body.repainted).toBe(10); // Still free
+    expect((await paint(row(0, 5, 1), { pay: "coins" })).status).toBe(401);
+
+    const now = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now + 86_400_000);
+    expect((await buy("a", row(0, 5, 20))).body.coins).toBe(98);
+    clock.mockRestore();
   });
 
-  it("gives play money to 20 people from one network, and to more from others", async () => {
-    const names = [..."abcdefghijklmnopqrstu"];
-    for (const [i, name] of names.entries()) {
-      const { status } = await play(name, [[i, 0, 1]]);
-      expect(status, `person ${i + 1}`).toBe(i < 20 ? 200 : 429);
-    }
-    expect((await play("a", [[50, 0, 1]])).status).toBe(200); // Has started before
-    expect((await paint([[60, 0, 1]], { pay: "play" }, { ...as("z"), "CF-Connecting-IP": "2001:db8:1:2:3:4:5:6" })).status).toBe(200);
+  it("stops at 300 coins a day for all people of one network", async () => {
+    for (const [i, letter] of ["a", "b", "c"].entries()) expect((await buy(letter, row(0, i, 990))).status).toBe(200);
+    expect((await buy("d", row(0, 5, 31))).body).toMatchObject({ error: "enough_today", message: expect.stringContaining("your network") });
+    expect((await buy("d", row(0, 5, 30))).status).toBe(200);
+    // Somebody else can go on, and a new key does not help
+    expect((await buy("e", [[0, 6, 1]], {}, { "CF-Connecting-IP": "2001:db8:1:2:3:4:5:6" })).status).toBe(200);
+    expect((await buy("f", [[0, 7, 1]])).status).toBe(429);
   });
 
   it("keeps everything when the server falls asleep", async () => {
-    await play("a", [...row(95, 95, 10), ...row(95, 104, 10, 30)], { title: "Across four squares" });
+    await buy("a", [...row(95, 95, 10), ...row(95, 104, 10, 30)], { title: "Across four squares" });
     const other = await watch();
     await evictDurableObject(stub(), { webSockets: "hibernate" });
     const { at, seq } = await board();
@@ -106,19 +113,19 @@ describe("the board", () => {
   });
 
   it("changes nothing at all if the disk refuses", async () => {
-    await play("a", row(0, 0, 3));
+    await buy("a", row(0, 0, 3));
     await inside((room) => {
       vi.spyOn(room.store, "saveTiles").mockImplementationOnce(() => {
         throw new Error("The disk is full");
       });
     });
-    const { status, body } = await play("a", [...row(0, 0, 3, 9), ...row(0, 1, 3, 9)]);
+    const { status, body } = await buy("a", [...row(0, 0, 3, 9), ...row(0, 1, 3, 9)]);
     expect(status).toBe(500);
     expect(body.message).not.toContain("disk");
     const { at, seq } = await board();
     expect([at(0, 0), at(0, 1), seq]).toEqual([6, 0, 1]);
-    expect((await get("/api/me", as("a"))).body).toMatchObject({ play: 4_970, plots: [{ id: 1 }] });
-    expect((await play("b", row(0, 1, 3))).status).toBe(200);
+    expect((await get("/api/me", as("a"))).body).toMatchObject({ coins: 99, plots: [{ id: 1 }] });
+    expect((await buy("b", row(0, 1, 3))).status).toBe(200);
   });
 
   it("counts who is there", async () => {
@@ -136,15 +143,15 @@ describe("the board", () => {
     await Promise.all(Array.from({ length: 30 }, watch));
     await vi.waitFor(() => expect(first.messages.at(-1)).toEqual({ type: "people", people: 31 }), 5_000);
     expect(first.messages.length).toBeLessThan(8);
-    const more = await Promise.all(Array.from({ length: 31 }, () => SELF.fetch(`${ORIGIN}/api/live`, { headers: { Upgrade: "websocket" } })));
+    const more = await Promise.all(Array.from({ length: 31 }, () => SELF.fetch(url("/api/live"), { headers: { Upgrade: "websocket" } })));
     expect(more.map(({ status }) => status).filter((status) => status === 429)).toHaveLength(2);
     more.forEach(({ webSocket }) => (webSocket?.accept(), webSocket?.close()));
   });
 
   it("knows whose pixels are whose, also if drawings reach across the whole board", async () => {
-    await play("a", [[0, 0, 1], [999, 999, 2]]);
-    await play("b", [[1, 0, 3], [998, 999, 4]]);
-    await play("a", [[2, 0, 5], [500, 500, 6], [2, 999, 7]]);
+    await buy("a", [[0, 0, 1], [999, 999, 2]]);
+    await buy("b", [[1, 0, 3], [998, 999, 4]]);
+    await buy("a", [[2, 0, 5], [500, 500, 6], [2, 999, 7]]);
     const mine = async (letter: string) => [...decodePixels((await get("/api/me", as(letter))).body.places)];
     expect(await mine("a")).toEqual([0, 2, 500_500, 999_002, 999_999]);
     expect(await mine("b")).toEqual([1, 999_998]);
@@ -174,7 +181,7 @@ describe("orders that make no sense", () => {
     ["a link without a site", { pixels: [[0, 0, 1]], link: "https://localhost" }, "does not work"],
     ["a long link", { pixels: [[0, 0, 1]], link: `https://example.com/${"x".repeat(200)}` }, "200 characters"],
   ])("refuses %s", async (_, body, reason) => {
-    const { status, body: said } = await post("/api/paint", { pay: "play", ...body }, as("a"));
+    const { status, body: said } = await post("/api/paint", { pay: "coins", ...body }, as("a"));
     expect(status).toBe(400);
     expect(said.message).toContain(reason);
     expect((await board()).seq).toBe(0);
@@ -199,16 +206,16 @@ describe("orders that make no sense", () => {
   it("slows down somebody who does too much", async () => {
     await calm();
     const results = [];
-    for (let i = 0; i < 42; i++) results.push((await play("a", [[i, 0, 1]])).status);
+    for (let i = 0; i < 42; i++) results.push((await buy("a", [[i, 0, 1]])).status);
     expect(results.filter((status) => status === 429)).toHaveLength(2);
-    const elsewhere = await paint([[100, 0, 1]], { pay: "play" }, { ...as("b"), "CF-Connecting-IP": "203.0.113.9" });
+    const elsewhere = await paint([[100, 0, 1]], { pay: "coins" }, { ...as("b"), "CF-Connecting-IP": "203.0.113.9" });
     expect(elsewhere.status).toBe(200);
   });
 });
 
 describe("titles and links", () => {
   it("can be changed by the owner only", async () => {
-    await play("a", row(0, 0, 2), { title: "Teh" });
+    await buy("a", row(0, 0, 2), { title: "Teh" });
     const other = await watch();
     expect((await post("/api/plots/1", { title: "The", link: "https://example.com" }, as("b"), "PATCH")).status).toBe(403);
     expect((await post("/api/plots/1", { title: "The", link: "javascript:0" }, as("a"), "PATCH")).status).toBe(400);
@@ -244,8 +251,8 @@ describe("the owner of the site", () => {
   });
 
   it("can cover a drawing, show it again and remove it", async () => {
-    await play("a", row(0, 0, 3), { title: "Rude" });
-    await play("b", row(0, 1, 3));
+    await buy("a", row(0, 0, 3), { title: "Rude" });
+    await buy("b", row(0, 1, 3));
     const other = await watch();
     expect((await post("/api/admin/1", { action: "cover" }, admin)).status).toBe(200);
     let now = await board();
@@ -255,7 +262,7 @@ describe("the owner of the site", () => {
     expect((await get("/api/plots")).body.plots).toHaveLength(1);
     expect((await get("/api/me", as("a"))).body.plots).toMatchObject([{ id: 1, covered: true }]);
     expect((await paint(row(0, 0, 3, 9), {}, as("a"))).body.error).toBe("covered");
-    expect((await play("b", row(0, 0, 3, 9))).body.error).toBe("taken");
+    expect((await buy("b", row(0, 0, 3, 9))).body.error).toBe("taken");
     expect((await get("/p/1.png")).status).toBe(404);
 
     // Also after a restart
@@ -272,46 +279,88 @@ describe("the owner of the site", () => {
     expect([now.at(0, 0), now.at(0, 1)]).toEqual([0, 6]);
     expect((await post("/api/admin/1", { action: "remove" }, admin)).status).toBe(404);
     // The pixels can be bought again, and the old number does not come back
-    expect((await play("b", row(0, 0, 3))).body.plot.id).toBe(3);
+    expect((await buy("b", row(0, 0, 3))).body.plot.id).toBe(3);
     expect((await get("/api/me", as("a"))).body.places).toBe("");
   });
 });
 
 describe("pictures", () => {
   it("draws the board and one drawing as PNG", async () => {
-    await play("a", [[0, 0, 6], [1, 0, 1], [999, 999, 8]]);
-    const response = await SELF.fetch(`${ORIGIN}/board.png`);
+    await buy("a", [[0, 0, 6], [1, 0, 1], [999, 999, 8]]);
+    const response = await SELF.fetch(url("/board.png"));
     expect(response.headers.get("Content-Type")).toBe("image/png");
     const { width, height, at } = await readPng(await response.arrayBuffer());
     expect([width, height]).toEqual([1000, 1000]);
     expect([at(0, 0), at(1, 0), at(2, 0), at(999, 999)]).toEqual(["f03e3a", "ffffff", "274a86", "000000"].map((c, i) => (i === 0 ? expect.any(String) : c)));
 
-    await play("a", row(500, 500, 10, 1), { title: "Line" });
-    const preview = await readPng(await (await SELF.fetch(`${ORIGIN}/p/2.png`)).arrayBuffer());
+    await buy("a", row(500, 500, 10, 1), { title: "Line" });
+    const preview = await readPng(await (await SELF.fetch(url("/p/2.png"))).arrayBuffer());
     expect([preview.width, preview.height]).toEqual([1200, 630]);
     expect([preview.at(600, 315), preview.at(10, 10)]).toEqual(["ffffff", "274a86"]);
     // The picture of the board is kept, but not for longer than it is right
-    const later = await readPng(await (await SELF.fetch(`${ORIGIN}/board.png`)).arrayBuffer());
+    const later = await readPng(await (await SELF.fetch(url("/board.png"))).arrayBuffer());
     expect([at(500, 500), later.at(500, 500)]).toEqual(["274a86", "ffffff"]);
   });
 
-  it("gives every drawing its own link preview", async () => {
-    await play("a", row(0, 0, 3), { title: 'Cat "<script>alert(1)</script>"' });
-    const html = await (await SELF.fetch(`${ORIGIN}/p/1`)).text();
-    expect(html).toContain(`content="${ORIGIN}/p/1.png"`);
-    expect(html).toContain("3 pixels for $0.30, at 0, 0.");
+  it("gives every drawing its own link preview, with the address of the website", async () => {
+    await buy("a", row(0, 0, 31), { title: 'Cat "<script>alert(1)</script>"' });
+    const html = await (await SELF.fetch(url("/p/1"))).text();
+    expect(html).toContain(`content="${ORIGIN}/dimeboard/p/1.png"`);
+    expect(html).toContain(`content="${SITE}/dimeboard/p/1"`);
+    expect(html).toContain(`href="${SITE}/dimeboard/p/1"`);
+    expect(html).toContain("31 pixels for 4 coins, at 0, 0.");
     expect(html).toContain("<title>Cat &quot;&lt;script&gt;".replaceAll("&quot;", '"'));
     expect(html).toContain('content="Cat &quot;<script>alert(1)</script>&quot; on Dimeboard"'); // Harmless inside of quotes
     await paint(row(9, 9, 2), { pay: "house", title: "Sample" }, admin);
-    expect(await (await SELF.fetch(`${ORIGIN}/p/2`)).text()).toContain("2 pixels, at 9, 9.");
-    const plain = await (await SELF.fetch(`${ORIGIN}/p/99`)).text();
-    expect(plain).toContain(`content="${ORIGIN}/board.png"`);
+    expect(await (await SELF.fetch(url("/p/2"))).text()).toContain("2 pixels, at 9, 9.");
+    const plain = await (await SELF.fetch(url("/p/99"))).text();
+    expect(plain).toContain(`content="${ORIGIN}/dimeboard/board.png"`);
+    expect(plain).toContain(`content="${SITE}/dimeboard"`);
     expect(plain).toContain('content="Dimeboard"');
   });
 
   it("does not mistake a wrong address for a page", async () => {
-    for (const path of ["/", "/admin", "/p/5"]) expect((await SELF.fetch(ORIGIN + path)).status, path).toBe(200);
-    for (const path of ["/assets/old.js", "/p/x", "/p/5/more", "/wp-admin"]) expect((await SELF.fetch(ORIGIN + path)).status, path).toBe(404);
+    for (const path of ["", "/", "/admin", "/p/5"]) expect((await SELF.fetch(url(path))).status, path).toBe(200);
+    for (const path of ["/assets/old.js", "/p/x", "/p/5/more", "x", ".png"]) expect((await SELF.fetch(url(path))).status, path).toBe(404);
+    for (const path of ["/api", "/admin", "/wp-admin"]) expect((await SELF.fetch(ORIGIN + path)).status, path).toBe(404);
+    const start = await SELF.fetch(`${ORIGIN}/`, { redirect: "manual" });
+    expect([start.status, start.headers.get("Location")]).toEqual([302, `${ORIGIN}/dimeboard`]);
+  });
+});
+
+describe("as a part of another website", () => {
+  it("tells the page where the server is, and allows it to talk to nobody else", async () => {
+    const page = await SELF.fetch(url(""));
+    const html = await page.text();
+    expect(html).toContain(`name="server" content="${ORIGIN}"`);
+    expect(html).toContain(`name="site" content="${SITE}"`);
+    expect(page.headers.get("Content-Security-Policy")).toContain("connect-src https://dimeboard.test wss://dimeboard.test;");
+    expect([page.headers.get("X-Robots-Tag"), (await SELF.fetch(url("/admin"))).headers.get("X-Robots-Tag")]).toEqual([null, "noindex"]);
+  });
+
+  it("never says that an old copy of the page is still right", async () => {
+    await buy("a", row(0, 0, 3), { title: "Before" });
+    const before = await SELF.fetch(url("/p/1"));
+    await post("/api/plots/1", { title: "After" }, as("a"), "PATCH");
+    const headers = { "If-None-Match": before.headers.get("ETag") ?? "*", "If-Modified-Since": new Date().toUTCString() };
+    const after = await SELF.fetch(url("/p/1"), { headers });
+    expect(after.status).toBe(200);
+    expect(await after.text()).toContain("After on Dimeboard");
+  });
+
+  it("lets the page ask and read the answers", async () => {
+    const question = await SELF.fetch(url("/api/paint"), {
+      method: "OPTIONS",
+      headers: { Origin: SITE, "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "authorization,content-type,payment-signature" },
+    });
+    expect(question.status).toBe(204);
+    expect(question.headers.get("Access-Control-Allow-Headers")!.toLowerCase().split(", ")).toEqual(expect.arrayContaining(["authorization", "content-type", "payment-signature"]));
+    expect(question.headers.get("Access-Control-Allow-Methods")).toContain("PATCH");
+    const colors = await SELF.fetch(url("/api/board"));
+    expect(colors.headers.get("Access-Control-Expose-Headers")).toContain("X-Board-Seq");
+    // Refusals as well, because the page shows what is wrong
+    for (const { headers } of [colors, await get("/api"), await get("/api/nothing"), await buy("a", [[0, 0, 1]]), await buy("b", [[0, 0, 99]])])
+      expect(headers.get("Access-Control-Allow-Origin")).toBe("*");
   });
 });
 

@@ -1,16 +1,17 @@
 import { useEffect, useState } from "react";
-import { count, dollars } from "../../shared/board";
+import { COIN, count, PRICE } from "../../shared/board";
 import { Problem } from "../state/api";
 import type { Desk } from "../state/desk";
 import { useChanges } from "../state/emitter";
 import type { Wallet } from "../tools/wallet";
+import { ARCADE } from "../where";
 import { nameOf } from "./format";
 import { Dialog, Thumbnail } from "./parts";
 
 export function Mine({ desk }: { desk: Desk }) {
-  const { board } = desk;
-  useChanges(desk, board);
-  const { plots, play, usdc } = board.me;
+  const { board, purse } = desk;
+  useChanges(desk, board, purse);
+  const { plots, usdc } = board.me;
   return (
     <Dialog title="My pixels" onClose={() => desk.set({ dialog: null })}>
       {plots.length === 0 ? (
@@ -36,7 +37,9 @@ export function Mine({ desk }: { desk: Desk }) {
           ))}
         </ul>
       )}
-      <p>You have {dollars(play)} of play money left.</p>
+      <p>
+        You have {count(purse.coins, "coin")}, and one coin buys {COIN / PRICE} pixels. <a href={ARCADE}>Win more in the arcade</a>
+      </p>
       {usdc && <AddWallet desk={desk} />}
     </Dialog>
   );

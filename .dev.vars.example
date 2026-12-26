@@ -1,7 +1,7 @@
 # For your own computer: copy this file to .dev.vars and fill it in. Online, both are secrets of the Worker.
 
-# The address of your wallet, which gets the test USDC. Without it, the board only takes play money.
+# The address of your wallet, which gets the test USDC. Without it, the board only takes coins.
 PAY_TO=
 
-# The password of the page /admin, 16 characters or more. Without it, there is no such page.
+# The password of the page /dimeboard/admin, 16 characters or more. Without it, there is no such page.
 ADMIN_KEY=

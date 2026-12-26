@@ -1,12 +1,14 @@
-import { FREE, MOST, type Plot, placeAt, PRICE, SIZE } from "../../shared/board";
+import { COIN, coinsFor, FREE, MOST, type Plot, placeAt, PRICE, SIZE } from "../../shared/board";
 import { write } from "../tools/letters";
 import { type Picture, type Source, toPixels } from "../tools/picture";
 import { connect, findWallets, payWith, signText, type Wallet } from "../tools/wallet";
 import { Problem } from "./api";
-import type { Camera, Rect } from "./camera";
+import type { Camera, Rect, View } from "./camera";
 import { type Draft, findRoom } from "./draft";
 import { Emitter } from "./emitter";
 import type { BoardModel } from "./model";
+import type { Purse } from "./purse";
+import { recall, remember } from "./storage";
 
 export type Tool = "pen" | "eraser" | "pick" | "move";
 
@@ -33,12 +35,14 @@ export class Desk extends Emitter {
   dialog: "how" | "mine" | null = null;
   /** On phones, the receipt covers the board, so it only opens when it is asked for. */
   isReceiptOpen = false;
+  /** What could be seen before it opened, if the drawing had to move for it. */
+  private viewBefore: View | null = null;
   /** The pixel that the keyboard is on. */
   cursor: { x: number; y: number } | null = null;
 
-  title = "";
-  link = "";
-  pay: "play" | "usdc" = "play";
+  title = recall("title") ?? "";
+  link = recall("link") ?? "";
+  pay: "coins" | "usdc" = "coins";
   wallets: Wallet[] | null = null;
   wallet: Wallet | null = null;
   busy: "wallet" | "paying" | null = null;
@@ -54,13 +58,22 @@ export class Desk extends Emitter {
     readonly board: BoardModel,
     readonly draft: Draft,
     readonly camera: Camera,
+    readonly purse: Purse,
   ) {
     super();
+  }
+
+  /** How many coins can be spent now: what somebody has, but not more than is allowed on one day. */
+  get coins() {
+    return Math.min(this.purse.coins, this.board.me.coins);
   }
 
   set(change: Partial<Pick<Desk, "tool" | "color" | "size" | "dialog" | "isReceiptOpen" | "cursor" | "title" | "link" | "pay" | "wallet">>) {
     Object.assign(this, change);
     if (change.color && this.stamp?.kind === "text") this.changeStamp({});
+    // Like the drawing itself, both are still there after a visit to the arcade
+    if (change.title !== undefined) remember("title", change.title || null);
+    if (change.link !== undefined) remember("link", change.link || null);
     this.emit();
   }
 
@@ -120,21 +133,24 @@ export class Desk extends Emitter {
     this.tool = "pen";
     this.emit();
     void this.board.refreshMe();
-    requestAnimationFrame(() => {
-      const { camera, draft, board } = this;
-      const target = draft.frame() ?? near;
-      if (target) return this.show(target);
-      const x = Math.floor(camera.x);
-      const y = Math.floor(camera.y);
-      const inside = x >= 0 && y >= 0 && x < SIZE && y < SIZE;
-      if (camera.scale >= COMFORT / 2 && inside && board.colors[placeAt(x, y)] === FREE) {
-        if (camera.scale < COMFORT) camera.fly({ x: camera.x, y: camera.y, scale: COMFORT });
-        return;
-      }
-      // Somewhere with neighbors but with enough room
-      const room = findRoom(board.colors, 32, 32, { x: camera.x, y: camera.y }) ?? { x: 484, y: 484 };
-      camera.fly({ x: room.x + 16, y: room.y + 16, scale: COMFORT }, 1100);
-    });
+    // Which places are free is only known when the board is there
+    void this.board.arrival.then(() => requestAnimationFrame(() => this.mode === "draw" && this.goToWork(near)));
+  }
+
+  private goToWork(near?: Plot) {
+    const { camera, draft, board } = this;
+    const target = draft.frame() ?? near;
+    if (target) return this.show(target);
+    const x = Math.floor(camera.x);
+    const y = Math.floor(camera.y);
+    const inside = x >= 0 && y >= 0 && x < SIZE && y < SIZE;
+    if (camera.scale >= COMFORT / 2 && inside && board.colors[placeAt(x, y)] === FREE) {
+      if (camera.scale < COMFORT) camera.fly({ x: camera.x, y: camera.y, scale: COMFORT });
+      return;
+    }
+    // Somewhere with neighbors but with enough room
+    const room = findRoom(board.colors, 32, 32, { x: camera.x, y: camera.y }) ?? { x: 484, y: 484 };
+    camera.fly({ x: room.x + 16, y: room.y + 16, scale: COMFORT }, 1100);
   }
 
   stopDrawing() {
@@ -144,6 +160,27 @@ export class Desk extends Emitter {
     this.isReceiptOpen = false;
     this.cursor = null;
     this.emit();
+  }
+
+  /** On a phone, the receipt lies on top of the tools and is higher than them. The drawing stays in sight above it. */
+  openReceipt() {
+    const { camera, draft } = this;
+    const { x, y, scale } = camera;
+    this.viewBefore = null;
+    this.set({ isReceiptOpen: true });
+    // The page makes room for the receipt first
+    requestAnimationFrame(() => {
+      const frame = draft.frame();
+      if (!frame || camera.shows(frame) || camera.height - camera.inset.top - camera.inset.bottom < 100) return;
+      this.viewBefore = { x, y, scale };
+      this.show(frame, scale);
+    });
+  }
+
+  closeReceipt() {
+    const { viewBefore } = this;
+    this.set({ isReceiptOpen: false });
+    if (viewBefore) requestAnimationFrame(() => this.camera.fly(viewBefore, 400));
   }
 
   findSpot() {
@@ -162,16 +199,16 @@ export class Desk extends Emitter {
   addText() {
     this.dropStamp();
     const { x, y } = this.camera;
-    this.beginStamp({ kind: "text", text: "Hello", size: 1, x, y, picture: null, isMoved: false });
+    this.beginStamp({ kind: "text", text: "Hi", size: 1, x, y, picture: null, isMoved: false });
   }
 
   addPicture(source: Source) {
     this.startDrawing();
     this.dropStamp();
     const { x, y } = this.camera;
-    // A size that the visitor can pay for
-    const affordable = this.pay === "play" ? Math.min(MOST, this.board.me.play / PRICE) : MOST;
-    const width = Math.max(8, Math.min(source.width, 64, this.widest(source, affordable)));
+    // A size that the visitor can pay for, but not so small that nobody knows what it is
+    const affordable = this.pay === "coins" ? Math.min(MOST, (this.coins * COIN) / PRICE) : MOST;
+    const width = Math.min(source.width, 64, Math.max(16, this.widest(source, affordable)));
     this.beginStamp({ kind: "picture", source, width, blend: false, cutOut: false, x, y, picture: null, isMoved: false });
   }
 
@@ -248,27 +285,27 @@ export class Desk extends Emitter {
     if (this.busy || !this.draft.size) return;
     this.placeStamp();
     this.problem = null;
-    const { draft, board, pay, wallet } = this;
+    const { draft, board, pay, wallet, purse } = this;
     const { fresh, taken } = draft.sorted();
     if (taken.length) return;
     const pixels = draft.packed();
     this.busy = pay === "usdc" && fresh ? "wallet" : "paying";
     this.emit();
     try {
-      let money: Parameters<typeof board.api.paint>[1] = "play";
+      let money: Parameters<typeof board.api.paint>[1] = "coins";
       if (pay === "usdc" && fresh) {
         if (!wallet) throw new Problem("wallet", "Choose the wallet that you want to pay with.");
         money = payWith(wallet, await connect(wallet), fresh);
       }
-      const { plot } = await board.api.paint({ pixels, title: this.title, link: this.link }, money, () => {
+      const { plot, bought } = await board.api.paint({ pixels, title: this.title, link: this.link }, money, () => {
         this.busy = "paying";
         this.emit();
       });
+      if (pay === "coins") purse.take(coinsFor(bought));
       board.paintNow(pixels, plot);
       draft.bought();
       this.busy = null;
-      this.title = "";
-      this.link = "";
+      this.set({ title: "", link: "" });
       this.mode = "look";
       this.isReceiptOpen = false;
       this.fresh = plot?.id ?? null;

@@ -112,7 +112,7 @@ export class Stage {
       if (!offsetWidth) continue;
       if (covers === "top") inset.top = Math.max(inset.top, offsetTop + offsetHeight);
       else if (isWide && covers !== "bottom") inset.left = Math.max(inset.left, offsetLeft + offsetWidth);
-      else if (covers !== "left") inset.bottom = Math.max(inset.bottom, height - offsetTop);
+      else inset.bottom = Math.max(inset.bottom, height - offsetTop);
     }
     return inset;
   }

@@ -58,9 +58,8 @@ export class Store {
         valid_before INTEGER NOT NULL, pixels BLOB NOT NULL, drawing TEXT NOT NULL, title TEXT NOT NULL, link TEXT NOT NULL,
         at INTEGER NOT NULL, state TEXT NOT NULL, reason TEXT, plot INTEGER, tx TEXT
       );
-      CREATE TABLE IF NOT EXISTS keys (id TEXT PRIMARY KEY, play INTEGER NOT NULL, at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS coins (who TEXT PRIMARY KEY, day INTEGER NOT NULL, spent INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS wallets (owner TEXT NOT NULL, address TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (owner, address));
-      CREATE TABLE IF NOT EXISTS grants (network TEXT PRIMARY KEY, day INTEGER NOT NULL, count INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS facts (name TEXT PRIMARY KEY, value);
     `);
   }
@@ -193,30 +192,19 @@ export class Store {
     );
   }
 
-  // Browsers and their play money
+  // Coins from the arcade
 
-  playMoney(owner: string): number | undefined {
-    return this.sql.exec("SELECT play FROM keys WHERE id = ?", owner).toArray()[0]?.play as number | undefined;
+  /** How many coins a browser or a network has spent on a day. */
+  coinsSpent(who: string, day: number): number {
+    return Number(this.sql.exec("SELECT spent FROM coins WHERE who = ? AND day = ?", who, day).toArray()[0]?.spent ?? 0);
   }
 
-  setPlayMoney(owner: string, cents: number) {
-    this.sql.exec(
-      "INSERT INTO keys (id, play, at) VALUES (?1, ?2, ?3) ON CONFLICT (id) DO UPDATE SET play = ?2",
-      owner, cents, Date.now(),
-    );
+  spendCoins(who: string, day: number, coins: number) {
+    this.sql.exec("DELETE FROM coins WHERE day < ?", day);
+    this.sql.exec("INSERT INTO coins (who, day, spent) VALUES (?1, ?2, ?3) ON CONFLICT (who) DO UPDATE SET spent = spent + ?3", who, day, coins);
   }
 
-  /** Counts how many people from one network have started with play money today. */
-  countGrant(network: string, day: number): number {
-    this.sql.exec("DELETE FROM grants WHERE day < ?", day);
-    const row = this.sql
-      .exec(
-        "INSERT INTO grants (network, day, count) VALUES (?, ?, 1) ON CONFLICT (network) DO UPDATE SET count = count + 1 RETURNING count",
-        network, day,
-      )
-      .one();
-    return row.count as number;
-  }
+  // Browsers and their wallets
 
   addWallet(owner: string, address: string) {
     this.sql.exec("INSERT OR IGNORE INTO wallets (owner, address, at) VALUES (?, ?, ?)", owner, address, Date.now());

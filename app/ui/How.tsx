@@ -1,29 +1,29 @@
-import { dollars, MOST, PLAY_MONEY } from "../../shared/board";
+import { COIN, COINS_A_DAY, MOST, PRICE } from "../../shared/board";
 import { FAUCET, NETWORK_NAME } from "../../shared/network";
 import type { Desk } from "../state/desk";
+import { ARCADE, SERVER } from "../where";
 import { Dialog } from "./parts";
 
 export function How({ desk }: { desk: Desk }) {
-  const { isDemo } = desk.board.api;
   return (
     <Dialog title="How it works" onClose={() => desk.set({ dialog: null })}>
       <h3>Draw</h3>
       <p>Pick a color and paint the free holes, write a text, or add a picture from your device. Until you buy it, only you can see it. One drawing can have {MOST.toLocaleString("en-US")} pixels at most.</p>
       <h3>Buy</h3>
       <p>
-        A new pixel costs 10 cents. Everybody starts with {dollars(PLAY_MONEY)} of play money.
-        {isDemo ? " On the full version of this board, you can also pay with test USDC from a crypto wallet." : " You can also pay with test USDC from a crypto wallet."}
+        A new pixel costs 10 cents. You pay with coins that you win in <a href={ARCADE}>the arcade</a>. A coin is worth a dollar, so it buys {COIN / PRICE} pixels. You can spend{" "}
+        {COINS_A_DAY} coins a day.
       </p>
       <h3>Repaint</h3>
       <p>
         Your pixels stay yours, and you can give them other colors as often as you like, for free. This browser remembers that they are yours, so they are lost to you if you delete its data.
-        {!isDemo && " What you paid for with a wallet can be repainted from any browser, under “My pixels”."}
+        {desk.board.me.usdc && " What you paid for with a wallet can be repainted from any browser, under “My pixels”."}
       </p>
 
-      {!isDemo && (
+      {desk.board.me.usdc && (
         <>
           <h3>Test USDC</h3>
-          <p>USDC is a digital dollar. Test USDC works in the same way, but it is free and worth nothing. To try it:</p>
+          <p>You can also pay from a crypto wallet. USDC is a digital dollar, and test USDC works in the same way, but it is free and worth nothing. To try it:</p>
           <ol>
             <li>Install a wallet for your browser, such as MetaMask or Coinbase Wallet.</li>
             <li>
@@ -52,11 +52,11 @@ export function How({ desk }: { desk: Desk }) {
         </tbody>
       </table>
 
-      {!isDemo && (
+      {desk.board.me.usdc && (
         <>
           <h3>For programs</h3>
           <p>
-            Programs can buy pixels too. The board speaks x402, an open standard for paying over the web, so there is no account and no key to ask for. <a href="/api">See what to send</a>.
+            Programs can buy pixels too. The board speaks x402, an open standard for paying over the web, so there is no account and no key to ask for. <a href={`${SERVER}/api`}>See what to send</a>.
           </p>
         </>
       )}

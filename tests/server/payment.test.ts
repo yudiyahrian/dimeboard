@@ -3,7 +3,7 @@ import { decodePaymentRequiredHeader, decodePaymentResponseHeader } from "@x402/
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { USDC } from "../../shared/network";
 import { decodePixels } from "../../shared/order";
-import { admin, as, board, BUYER, get, inside, minutes, paint, PAY_TO, payment, play, post, row, stub, watch, World } from "./helpers";
+import { admin, as, board, buy, BUYER, get, inside, minutes, paint, PAY_TO, payment, post, row, stub, watch, World } from "./helpers";
 
 let world: World;
 beforeEach(async () => {
@@ -22,7 +22,7 @@ describe("paying with test USDC", () => {
     expect(status).toBe(402);
     expect(body).toMatchObject({ error: "payment_required", cents: 370, message: "This costs $3.70 in test USDC on Base Sepolia." });
     const required = decodePaymentRequiredHeader(headers.get("PAYMENT-REQUIRED")!);
-    expect(required).toMatchObject({ x402Version: 2, resource: { url: "https://dimeboard.test/api/paint", description: "37 pixels on Dimeboard" } });
+    expect(required).toMatchObject({ x402Version: 2, resource: { url: "https://dimeboard.test/dimeboard/api/paint", description: "37 pixels on Dimeboard" } });
     expect(required.accepts).toEqual([
       { scheme: "exact", network: "eip155:84532", asset: USDC, amount: "3700000", payTo: PAY_TO, maxTimeoutSeconds: 300, extra: { name: "USDC", version: "2" } },
     ]);
@@ -67,7 +67,7 @@ describe("paying with test USDC", () => {
   });
 
   it("never asks for money for pixels that are sold, being paid for, or nonsense", async () => {
-    await play("b", row(0, 0, 5));
+    await buy("b", row(0, 0, 5));
     expect((await paint(row(4, 0, 5), {}, payment(5, 1))).status).toBe(409);
     expect((await paint([[0, 0, 99]], {}, payment(1, 2))).status).toBe(400);
     expect(world.calls).toEqual([]);
@@ -93,7 +93,7 @@ describe("paying with test USDC", () => {
     expect(body.message).toContain(reason);
     expect(world.calls).toEqual([]);
     expect(await at(0, 0)).toBe(0);
-    expect((await play("b", row(0, 0, 5))).status).toBe(200);
+    expect((await buy("b", row(0, 0, 5))).status).toBe(200);
   });
 
   it("does not offer it without a wallet that can get the money", async () => {
@@ -102,7 +102,7 @@ describe("paying with test USDC", () => {
     });
     expect((await paint(row(0, 0, 5))).body.error).toBe("no_usdc");
     expect((await get("/api/me", as("a"))).body.usdc).toBe(false);
-    expect((await play("a", row(0, 0, 5))).status).toBe(200);
+    expect((await buy("a", row(0, 0, 5))).status).toBe(200);
   });
 });
 
@@ -119,8 +119,8 @@ describe("while somebody is paying", () => {
     const other = await paint(row(4, 0, 5), {}, payment(5, 2, { signed: { from: PAY_TO } }));
     expect(other.status).toBe(409);
     expect(other.body).toMatchObject({ error: "busy", places: [4] });
-    expect((await play("b", row(4, 0, 1))).body.error).toBe("busy");
-    expect((await play("b", row(5, 0, 1))).status).toBe(200); // Everywhere else life goes on
+    expect((await buy("b", row(4, 0, 1))).body.error).toBe("busy");
+    expect((await buy("b", row(5, 0, 1))).status).toBe(200); // Everywhere else life goes on
     // The same payment again in the meantime
     expect((await paint(row(0, 0, 5), {}, payment(5, 1))).status).toBe(202);
     expect((await paint(row(0, 7, 5), {}, payment(5, 1))).body.error).toBe("used");
@@ -132,7 +132,7 @@ describe("while somebody is paying", () => {
   });
 
   it("shows nothing of a drawing that is covered in the meantime", async () => {
-    await play("a", row(0, 0, 3));
+    await buy("a", row(0, 0, 3));
     let arrived = false;
     world.settle = async () => {
       while (!arrived) await scheduler.wait(10);
@@ -168,7 +168,7 @@ describe("when paying goes wrong", () => {
     expect(status).toBe(402);
     expect(body.message).toBe("There is not enough test USDC in this wallet.");
     expect(headers.get("PAYMENT-REQUIRED")).toBeTruthy();
-    expect((await play("b", row(0, 0, 5))).status).toBe(200);
+    expect((await buy("b", row(0, 0, 5))).status).toBe(200);
   });
 
   it("does the same if the service answers with an error status", async () => {
@@ -182,14 +182,14 @@ describe("when paying goes wrong", () => {
     const { status, body } = await paint(row(0, 0, 5), {}, payment(5, 1));
     expect(status).toBe(503);
     expect(body.message).toContain("You have not paid");
-    expect((await play("b", row(0, 0, 5))).status).toBe(200);
+    expect((await buy("b", row(0, 0, 5))).status).toBe(200);
   });
 
   it("frees the pixels at once if the money was gone before it was sent", async () => {
     world.settle = () => Response.json({ success: false, errorReason: "insufficient_funds", transaction: "", network: "eip155:84532" });
     expect((await paint(row(0, 0, 5), {}, payment(5, 1))).status).toBe(402);
     expect(world.calls).toEqual(["verify", "settle"]);
-    expect((await play("b", row(0, 0, 5))).status).toBe(200);
+    expect((await buy("b", row(0, 0, 5))).status).toBe(200);
     // The failed payment cannot come back
     expect((await paint(row(0, 0, 5), {}, payment(5, 1))).status).toBe(402);
     expect((await paint(row(0, 9, 5), {}, payment(5, 1))).status).toBe(409);
@@ -219,11 +219,11 @@ describe("when nobody knows whether the money has moved", () => {
     expect(body).toMatchObject({ error: "checking", order: expect.stringContaining(BUYER.toLowerCase()) });
     const follow = () => get(`/api/orders?id=${body.order}`);
     expect((await follow()).status).toBe(202);
-    expect((await play("b", row(0, 0, 1))).body.error).toBe("busy");
+    expect((await buy("b", row(0, 0, 1))).body.error).toBe("busy");
 
     // Also if the server restarts, and if the network does not answer
     await abortAllDurableObjects();
-    expect((await play("b", row(0, 0, 1))).body.error).toBe("busy");
+    expect((await buy("b", row(0, 0, 1))).body.error).toBe("busy");
     world.networkIsDown = true;
     expect(await runDurableObjectAlarm(stub())).toBe(true);
     expect((await follow()).status).toBe(202);
@@ -244,11 +244,11 @@ describe("when nobody knows whether the money has moved", () => {
     const start = world.now();
     world.now = () => start + minutes(5) + 30; // It has run out, but other computers may lag behind
     await runDurableObjectAlarm(stub());
-    expect((await play("b", row(0, 0, 1))).body.error).toBe("busy");
+    expect((await buy("b", row(0, 0, 1))).body.error).toBe("busy");
     world.now = () => start + minutes(5) + 65;
     await runDurableObjectAlarm(stub());
     expect((await get(`/api/orders?id=${body.order}`)).body).toMatchObject({ error: "payment_failed", message: "The payment did not go through. You have not paid." });
-    expect((await play("b", row(0, 0, 5))).status).toBe(200);
+    expect((await buy("b", row(0, 0, 5))).status).toBe(200);
   });
 
   it.each([
@@ -268,7 +268,7 @@ describe("when nobody knows whether the money has moved", () => {
     world.now = () => start + minutes(7);
     await runDurableObjectAlarm(stub());
     expect(await at(0, 0)).toBe(0);
-    expect((await play("b", row(0, 0, 5))).status).toBe(200);
+    expect((await buy("b", row(0, 0, 5))).status).toBe(200);
   });
 
   it("finishes an order after a crash in the middle of a payment", async () => {
@@ -277,7 +277,7 @@ describe("when nobody knows whether the money has moved", () => {
     await vi.waitFor(() => expect(world.calls).toContain("settle"));
     await runInDurableObject(stub(), (_, state) => state.abort("crash")).catch(() => null);
     await lost;
-    expect((await play("b", row(0, 0, 1))).body.error).toBe("busy");
+    expect((await buy("b", row(0, 0, 1))).body.error).toBe("busy");
     world.transactions = [[world.used(1), world.transfer(5)]];
     expect(await runDurableObjectAlarm(stub())).toBe(true);
     expect((await get("/api/me", as("a"))).body.plots).toMatchObject([{ title: "Survivor", paid: "usdc" }]);

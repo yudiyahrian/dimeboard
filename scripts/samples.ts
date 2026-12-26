@@ -1,6 +1,6 @@
 /**
  * Draws the sample board: `npm run samples`. The result is in app/samples and contains all pixels, compressed like the
- * server sends them, and a list of the drawings. The demo starts with it, and the admin page can place it on a new board.
+ * server sends them, and a list of the drawings. The admin page can place it on a new board.
  */
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { gunzipSync, gzipSync, inflateSync } from "node:zlib";

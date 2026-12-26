@@ -1,9 +1,10 @@
 import { useEffect, useRef } from "react";
-import { colorOf, count, dollars, FREE, LONGEST_LINK, LONGEST_TITLE, placeOf, PRICE } from "../../shared/board";
+import { COIN, coinsFor, COINS_A_DAY, colorOf, count, dollars, FREE, LONGEST_LINK, LONGEST_TITLE, placeOf, PRICE } from "../../shared/board";
 import { NETWORK_NAME } from "../../shared/network";
 import { COLOR_NAMES, PALETTE } from "../../shared/palette";
 import type { Desk } from "../state/desk";
 import { useChanges } from "../state/emitter";
+import { ARCADE } from "../where";
 import { CloseButton, Paper } from "./parts";
 
 const LONGEST_LIST = 7;
@@ -17,8 +18,8 @@ function linesOf({ draft, board }: Desk) {
 
 /** The bill for the drawing. It grows while somebody draws. */
 export function Receipt({ desk }: { desk: Desk }) {
-  const { draft, board, busy, pay, wallet, wallets } = desk;
-  useChanges(desk, draft, board);
+  const { draft, board, purse, busy, pay, wallet, wallets } = desk;
+  useChanges(desk, draft, board, purse);
   const now = { ...draft.sorted(), lines: linesOf(desk) };
   // While paying, the news about it may arrive before the answer. The receipt stays as it was.
   const before = useRef(now);
@@ -29,8 +30,17 @@ export function Receipt({ desk }: { desk: Desk }) {
   const price = fresh * PRICE;
   const shown = lines.length > LONGEST_LIST + 1 ? lines.slice(0, LONGEST_LIST) : lines;
   const rest = lines.slice(shown.length);
-  const isPoor = pay === "play" && price > board.me.play;
+  const coins = pay === "coins" ? coinsFor(fresh) : 0;
+  const isPoor = coins > desk.coins && !busy;
   const needsWallet = pay === "usdc" && fresh > 0 && !wallet;
+
+  const label = () => {
+    if (busy === "wallet") return `Confirm in ${wallet?.name ?? "your wallet"}`;
+    if (busy === "paying") return fresh ? "Paying" : "Repainting";
+    if (!fresh) return "Repaint for free";
+    if (needsWallet) return wallets?.length ? "Choose a wallet" : wallets ? "No wallet found" : "Looking for a wallet";
+    return `Buy for ${coins ? count(coins, "coin") : dollars(price)}`;
+  };
 
   const howToGetUsdc = (
     <button type="button" className="link" onClick={() => desk.set({ dialog: "how" })}>
@@ -56,7 +66,7 @@ export function Receipt({ desk }: { desk: Desk }) {
           <CloseButton onClick={() => desk.stopDrawing()} label="Stop drawing" />
         </span>
         <span className="on-phone">
-          <CloseButton onClick={() => desk.set({ isReceiptOpen: false })} label="Back to the drawing" />
+          <CloseButton onClick={() => desk.closeReceipt()} label="Back to the drawing" />
         </span>
 
         {draft.size === 0 ? (
@@ -77,22 +87,6 @@ export function Receipt({ desk }: { desk: Desk }) {
           </>
         )}
 
-        {taken.length > 0 && (
-          <div className="trouble" role="alert">
-            <p>
-              {taken.length === 1 ? "One pixel is" : `${count(taken.length, "pixel")} are`} already sold. {taken.length === 1 ? "It is" : "They are"} striped on the board.
-            </p>
-            <div className="buttons">
-              <button type="button" onClick={() => desk.findSpot()}>
-                Move to a free spot
-              </button>
-              <button type="button" onClick={() => draft.dropTaken()}>
-                Leave {taken.length === 1 ? "it" : "them"} out
-              </button>
-            </div>
-          </div>
-        )}
-
         {fresh > 0 && (
           <fieldset disabled={busy !== null}>
             <label>
@@ -106,9 +100,9 @@ export function Receipt({ desk }: { desk: Desk }) {
             {board.me.usdc && (
               <div className="ways" role="radiogroup" aria-label="Pay with">
                 <label>
-                  <input type="radio" name="pay" checked={pay === "play"} onChange={() => choose("play")} />
-                  Play money
-                  <span>{dollars(board.me.play)} left</span>
+                  <input type="radio" name="pay" checked={pay === "coins"} onChange={() => choose("coins")} />
+                  Arcade coins
+                  <span>{purse.coins} left</span>
                 </label>
                 <label>
                   <input type="radio" name="pay" checked={pay === "usdc"} onChange={() => choose("usdc")} />
@@ -117,7 +111,12 @@ export function Receipt({ desk }: { desk: Desk }) {
                 </label>
               </div>
             )}
-            {!board.me.usdc && <p className="hint">You have {dollars(board.me.play)} of play money left.</p>}
+            {pay === "coins" && (
+              <p className="hint">
+                {board.me.usdc ? "" : `You have ${count(purse.coins, "coin")} from the arcade. `}
+                {count(coins, "coin")} {coins === 1 ? "buys" : "buy"} up to {count((coins * COIN) / PRICE, "pixel")}.
+              </p>
+            )}
             {pay === "usdc" && wallets && wallets.length > 1 && (
               <div className="wallets" role="radiogroup" aria-label="Your wallets">
                 {wallets.map((one) => (
@@ -138,31 +137,46 @@ export function Receipt({ desk }: { desk: Desk }) {
           </fieldset>
         )}
 
-        {isPoor && fresh > 0 && (
-          <p className="trouble">
-            That is {dollars(price - board.me.play)} more than you have. Leave something out{board.me.usdc ? ", or pay with test USDC" : ""}.
-          </p>
-        )}
-        {desk.problem && (
-          <p className="trouble" role="alert">
-            {desk.problem.message} {desk.problem.code === "poor" && howToGetUsdc}
-          </p>
-        )}
-
         {draft.size > 0 && (
-          <button type="submit" className="main buy" disabled={busy !== null || taken.length > 0 || isPoor || needsWallet}>
-            {busy === "wallet"
-              ? `Confirm in ${wallet?.name ?? "your wallet"}`
-              : busy === "paying"
-                ? fresh
-                  ? "Paying"
-                  : "Repainting"
-                : fresh
-                  ? `Buy for ${dollars(price)}`
-                  : "Repaint for free"}
-          </button>
+          <div className="foot">
+            {taken.length > 0 && (
+              <div className="trouble" role="alert">
+                <p>
+                  {taken.length === 1 ? "One pixel is" : `${count(taken.length, "pixel")} are`} already sold. {taken.length === 1 ? "It is" : "They are"} striped on the board.
+                </p>
+                <div className="buttons">
+                  <button type="button" onClick={() => desk.findSpot()}>
+                    Move to a free spot
+                  </button>
+                  <button type="button" onClick={() => draft.dropTaken()}>
+                    Leave {taken.length === 1 ? "it" : "them"} out
+                  </button>
+                </div>
+              </div>
+            )}
+            {isPoor && !taken.length && (
+              <p className="trouble">
+                {coins > purse.coins ? (
+                  <>
+                    You need {count(coins - purse.coins, "more coin")}. <a href={ARCADE}>Win them in the arcade</a>, and your drawing waits here. Or leave something out
+                  </>
+                ) : (
+                  `You can spend ${COINS_A_DAY} coins a day, and you have ${board.me.coins} left for today. Come back tomorrow, or leave something out`
+                )}
+                {board.me.usdc ? ", or pay with test USDC" : ""}.
+              </p>
+            )}
+            {desk.problem && (
+              <p className="trouble" role="alert">
+                {desk.problem.message} {desk.problem.code === "poor" && howToGetUsdc}
+              </p>
+            )}
+            <button type="submit" className="main buy" disabled={busy !== null || taken.length > 0 || isPoor || needsWallet}>
+              {label()}
+            </button>
+            {busy === "paying" && pay === "usdc" && fresh > 0 && <p className="hint">The payment is on its way. This can take a few seconds, so leave this page open.</p>}
+          </div>
         )}
-        {busy === "paying" && pay === "usdc" && fresh > 0 && <p className="hint">The payment is on its way. This can take a few seconds, so leave this page open.</p>}
       </form>
     </Paper>
   );

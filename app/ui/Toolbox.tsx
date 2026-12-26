@@ -96,7 +96,7 @@ export function Toolbox({ desk }: { desk: Desk }) {
       )}
 
       {!stamp && (
-        <button type="button" className="checkout" disabled={!draft.size} onClick={() => desk.set({ isReceiptOpen: true })}>
+        <button type="button" className="checkout" disabled={!draft.size} onClick={() => desk.openReceipt()}>
           <span>{taken.length ? `${count(taken.length, "pixel")} taken` : draft.size ? count(fresh + mine, "pixel") : "Nothing drawn yet"}</span>
           <b>{fresh || !mine ? dollars(fresh * PRICE) : "Free"}</b>
         </button>

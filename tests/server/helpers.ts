@@ -2,10 +2,14 @@ import * as testing from "cloudflare:test";
 import { env, SELF } from "cloudflare:test";
 import { encodePaymentSignatureHeader } from "@x402/core/http";
 import { vi } from "vitest";
+import { HOME } from "../../shared/board";
 import { USDC } from "../../shared/network";
 import type { Message } from "../../shared/order";
 
 export const ORIGIN = "https://dimeboard.test";
+/** The website that shows the board as a part of itself, as in wrangler.jsonc. */
+export const SITE = "https://www.yudiya.my.id";
+export const url = (path: string) => ORIGIN + HOME + path;
 export const PAY_TO = "0x1111111111111111111111111111111111111111";
 export const ADMIN = "only for these tests, not a secret";
 export const BUYER = "0xaBcD00000000000000000000000000000000AbCd";
@@ -23,12 +27,12 @@ export const inside = (change: (room: any) => void) =>
   ((testing as { runInDurableObject: unknown }).runInDurableObject as (stub: unknown, callback: typeof change) => Promise<void>)(stub(), change);
 
 export async function get(path: string, headers: Record<string, string> = {}) {
-  const response = await SELF.fetch(`${ORIGIN}${path}`, { headers });
+  const response = await SELF.fetch(url(path), { headers });
   return { status: response.status, headers: response.headers, body: (await response.json()) as any };
 }
 
 export async function post(path: string, body: unknown, headers: Record<string, string> = {}, method = "POST") {
-  const response = await SELF.fetch(`${ORIGIN}${path}`, {
+  const response = await SELF.fetch(url(path), {
     method,
     headers: { "Content-Type": "application/json", ...headers },
     body: typeof body === "string" ? body : JSON.stringify(body),
@@ -37,21 +41,21 @@ export async function post(path: string, body: unknown, headers: Record<string, 
 }
 
 export const paint = (pixels: unknown, more: object = {}, headers: Record<string, string> = {}) => post("/api/paint", { pixels, ...more }, headers);
-/** Paints with play money. */
-export const play = (letter: string, pixels: unknown, more: object = {}) => paint(pixels, { pay: "play", ...more }, as(letter));
+/** Pays with coins from the arcade. */
+export const buy = (letter: string, pixels: unknown, more: object = {}, headers: Record<string, string> = {}) => paint(pixels, { pay: "coins", ...more }, { ...as(letter), ...headers });
 
 /** A row of pixels. */
 export const row = (x: number, y: number, length: number, color = 6) => Array.from({ length }, (_, i) => [x + i, y, color]);
 
 export async function board() {
-  const response = await SELF.fetch(`${ORIGIN}/api/board`);
+  const response = await SELF.fetch(url("/api/board"));
   const colors = new Uint8Array(await new Response(response.body!.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
   return { colors, seq: Number(response.headers.get("X-Board-Seq")), at: (x: number, y: number) => colors[y * 1000 + x] };
 }
 
 /** Somebody who has the board open. */
 export async function watch() {
-  const response = await SELF.fetch(`${ORIGIN}/api/live`, { headers: { Upgrade: "websocket" } });
+  const response = await SELF.fetch(url("/api/live"), { headers: { Upgrade: "websocket" } });
   const socket = response.webSocket!;
   const messages: Message[] = [];
   socket.accept();

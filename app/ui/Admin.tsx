@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from "react";
-import { colorOf, count, placeOf, type Plot, SIZE } from "../../shared/board";
+import { colorOf, count, HOME, placeOf, type Plot, SIZE } from "../../shared/board";
 import { decodePixels, type Order } from "../../shared/order";
 import { PALETTE } from "../../shared/palette";
 import { loadSamples } from "../samples";
 import { myKey } from "../state/storage";
+import { SERVER } from "../where";
 import { nameOf, short, when } from "./format";
 
 type Entry = Plot & { covered: boolean; art: string };
 
-const PAID = { play: "play money", usdc: "test USDC", house: "placed by you" };
+const PAID = { coins: "arcade coins", usdc: "test USDC", house: "placed by you" };
 
 /** The key is only kept until this tab is closed. */
 const drawer = {
@@ -39,7 +40,7 @@ export function Admin() {
   const [busy, setBusy] = useState(false);
 
   async function ask<T>(path: string, body?: object): Promise<T> {
-    const response = await fetch(path, {
+    const response = await fetch(SERVER + path, {
       method: body ? "POST" : "GET",
       body: body && JSON.stringify(body),
       headers: { "X-Admin-Key": key, Authorization: `Bearer ${myKey()}`, ...(body && { "Content-Type": "application/json" }) },
@@ -133,7 +134,7 @@ export function Admin() {
     <main className="admin">
       <h1>Dimeboard admin</h1>
       <p>
-        {count(sold, "pixel")} sold. <a href="/">Go to the board</a>
+        {count(sold, "pixel")} sold. <a href={HOME}>Go to the board</a>
       </p>
       <p>A covered drawing is hidden behind a plain area, and its owner cannot change it. A removed drawing is gone for good, and its pixels are for sale again.</p>
       <div className="buttons">

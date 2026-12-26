@@ -1,4 +1,4 @@
-import { FREE, PLACES, type Pixels, type Plot, colorOf, placeOf } from "../../shared/board";
+import { COINS_A_DAY, colorOf, FREE, PLACES, type Pixels, type Plot, placeOf } from "../../shared/board";
 import { type Change, decodePixels, type Message } from "../../shared/order";
 import type { Api, Me } from "./api";
 import { Emitter } from "./emitter";
@@ -14,8 +14,11 @@ export class BoardModel extends Emitter {
   newest: Plot[] = [];
   /** Drawings that were taken down while this page was open. */
   readonly gone = new Set<number>();
-  me: Me = { play: 0, usdc: false, plots: [], wallets: [], places: "" };
+  me: Me = { coins: COINS_A_DAY, usdc: false, plots: [], wallets: [], places: "" };
   isLoaded = false;
+  /** Fulfilled as soon as the board is there. */
+  readonly arrival: Promise<void>;
+  private arrive!: () => void;
 
   /** For whoever draws the board: these pixels are different now, or all of them. */
   onPaint: (pixels: Pixels | null, plot?: Plot) => void = () => {};
@@ -26,6 +29,7 @@ export class BoardModel extends Emitter {
 
   constructor(readonly api: Api) {
     super();
+    this.arrival = new Promise((done) => (this.arrive = done));
   }
 
   start() {
@@ -83,6 +87,7 @@ export class BoardModel extends Emitter {
     for (const change of waiting) this.apply(change);
     this.state = "live";
     this.emit();
+    this.arrive();
   }
 
   /** Shows what this browser has just bought, without waiting for the news about it. */

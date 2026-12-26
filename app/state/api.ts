@@ -1,5 +1,5 @@
 import type { PaymentRequired } from "@x402/core/types";
-import { PLACES, type Pixels, type Plot, placeOf, colorOf, SIZE } from "../../shared/board";
+import { colorOf, HOME, PLACES, type Pixels, type Plot, placeOf, SIZE } from "../../shared/board";
 import type { Message } from "../../shared/order";
 import { myKey } from "./storage";
 
@@ -10,8 +10,8 @@ export interface Order {
 }
 
 export interface Me {
-  /** Play money that is left, in cents. */
-  play: number;
+  /** How many coins this browser can still spend today. */
+  coins: number;
   /** Whether test USDC is accepted. */
   usdc: boolean;
   plots: (Plot & { covered: boolean })[];
@@ -23,7 +23,6 @@ export interface Bought {
   plot: Plot | null;
   bought: number;
   repainted: number;
-  play?: number;
 }
 
 /**
@@ -43,16 +42,14 @@ export class Problem extends Error {
   }
 }
 
-/** Everything the page wants from the outside. The server does this, or the demo in the browser. */
+/** Everything the page wants from the server. */
 export interface Api {
-  /** Without a server, nobody else sees what is painted. */
-  readonly isDemo: boolean;
   board(): Promise<{ colors: Uint8Array; seq: number }>;
   newest(): Promise<Plot[]>;
   plot(id: number): Promise<Plot | null>;
   plotAt(place: number): Promise<Plot | null>;
   me(): Promise<Me>;
-  paint(order: Order, pay: "play" | Sign, onWait?: () => void): Promise<Bought>;
+  paint(order: Order, pay: "coins" | Sign, onWait?: () => void): Promise<Bought>;
   rename(id: number, title: string, link: string): Promise<Plot>;
   /** Asks for the text that a wallet has to sign, so that this browser may repaint what it has paid for. */
   addWallet(address: string, sign: (message: string) => Promise<string>): Promise<Me>;
@@ -65,11 +62,12 @@ export interface Api {
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 export class ServerApi implements Api {
-  readonly isDemo = false;
+  /** Gets the address that everything is under. */
+  constructor(private readonly server: string) {}
 
-  private async ask(path: string, init: RequestInit = {}): Promise<Response> {
+  private async ask(path: string, init?: RequestInit): Promise<Response> {
     try {
-      return await fetch(path, { ...init, headers: { Authorization: `Bearer ${myKey()}`, ...init.headers } });
+      return await fetch(this.server + path, init);
     } catch {
       throw new Problem("offline", "There is no connection to the board. Check your internet and try again.");
     }
@@ -81,12 +79,14 @@ export class ServerApi implements Api {
     return data as T;
   }
 
-  private async send<T>(method: string, path: string, body: object, headers: Record<string, string> = {}): Promise<T> {
-    const response = await this.ask(path, { method, body: JSON.stringify(body), headers: { "Content-Type": "application/json", ...headers } });
-    return this.read<T>(response);
-  }
+  private get = async <T>(path: string, headers?: HeadersInit) => this.read<T>(await this.ask(path, { headers }));
 
-  private get = async <T>(path: string) => this.read<T>(await this.ask(path));
+  /** Tells the server which browser this is. The browser then asks the server twice, so only what needs it does this. */
+  private identify = () => ({ Authorization: `Bearer ${myKey()}` });
+
+  private order = (method: string, body: object) => ({ method, body: JSON.stringify(body), headers: { ...this.identify(), "Content-Type": "application/json" } });
+
+  private send = async <T>(method: string, path: string, body: object) => this.read<T>(await this.ask(path, this.order(method, body)));
 
   async board() {
     const response = await this.ask("/api/board");
@@ -99,20 +99,20 @@ export class ServerApi implements Api {
   newest = async () => (await this.get<{ plots: Plot[] }>("/api/plots")).plots;
   plot = async (id: number) => (await this.get<{ plot: Plot | null }>(`/api/plots/${id}`)).plot;
   plotAt = async (place: number) => (await this.get<{ plot: Plot | null }>(`/api/at/${place}`)).plot;
-  me = () => this.get<Me>("/api/me");
+  me = () => this.get<Me>("/api/me", this.identify());
   rename = async (id: number, title: string, link: string) =>
     (await this.send<{ plot: Plot }>("PATCH", `/api/plots/${id}`, { title, link })).plot;
 
-  async paint({ pixels, title, link }: Order, pay: "play" | Sign, onWait?: () => void): Promise<Bought> {
+  async paint({ pixels, title, link }: Order, pay: "coins" | Sign, onWait?: () => void): Promise<Bought> {
     const body = {
       pixels: Array.from(pixels, (pixel) => [placeOf(pixel) % SIZE, Math.floor(placeOf(pixel) / SIZE), colorOf(pixel)]),
       title,
       link,
-      pay: pay === "play" ? "play" : "usdc",
+      pay: pay === "coins" ? "coins" : "usdc",
     };
-    if (pay === "play") return this.send<Bought>("POST", "/api/paint", body);
+    if (pay === "coins") return this.send<Bought>("POST", "/api/paint", body);
 
-    const init = { method: "POST", body: JSON.stringify(body), headers: { "Content-Type": "application/json" } };
+    const init = this.order("POST", body);
     const first = await this.ask("/api/paint", init);
     const price = first.headers.get("PAYMENT-REQUIRED");
     if (first.status !== 402 || !price) return this.read<Bought>(first);
@@ -148,7 +148,7 @@ export class ServerApi implements Api {
   }
 
   async addWallet(address: string, sign: (message: string) => Promise<string>): Promise<Me> {
-    const { message, at } = await this.get<{ message: string; at: number }>(`/api/wallet?address=${address}`);
+    const { message, at } = await this.get<{ message: string; at: number }>(`/api/wallet?address=${address}`, this.identify());
     return this.send<Me>("POST", "/api/wallet", { address, at, signature: await sign(message) });
   }
 
@@ -161,7 +161,7 @@ export class ServerApi implements Api {
     const connect = () => {
       clearTimeout(retry);
       socket?.close();
-      const mine = (socket = new WebSocket(new URL("/api/live", location.href.replace(/^http/, "ws"))));
+      const mine = (socket = new WebSocket(`${this.server.replace(/^http/, "ws")}/api/live`));
       quiet = 0;
       mine.onmessage = ({ data }) => {
         quiet = 0;
@@ -200,5 +200,5 @@ export class ServerApi implements Api {
     };
   }
 
-  linkTo = (plot: Plot) => `${location.origin}/p/${plot.id}`;
+  linkTo = (plot: Plot) => `${location.origin}${HOME}/p/${plot.id}`;
 }

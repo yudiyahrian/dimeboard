@@ -1,4 +1,7 @@
-/** The rules of the board. The server uses them, and so does the demo that runs in the browser alone. */
+/** The rules of the board. The server and the page both use them. */
+
+/** Everything is under this path, on the server and on the website that shows the board as a part of itself. */
+export const HOME = "/dimeboard";
 
 /** The board is a square with this many pixels on each side. */
 export const SIZE = 1000;
@@ -7,8 +10,10 @@ export const PLACES = SIZE * SIZE;
 export const PRICE = 10;
 /** The most pixels that can be painted in one go. */
 export const MOST = 10_000;
-/** What somebody has to spend before they have bought anything, in cents. */
-export const PLAY_MONEY = 5_000;
+/** What a coin from the arcade is worth, in cents. */
+export const COIN = 100;
+/** How many coins one person can spend on a day. */
+export const COINS_A_DAY = 100;
 export const LONGEST_TITLE = 50;
 export const LONGEST_LINK = 200;
 
@@ -17,8 +22,8 @@ export const FREE = 0;
 /** The color number of a pixel that the owner of the site has covered. */
 export const COVERED = 255;
 
-/** Play money, test USDC, or put there by the owner of the site. */
-export type Paid = "play" | "usdc" | "house";
+/** Coins from the arcade, test USDC, or put there by the owner of the site. */
+export type Paid = "coins" | "usdc" | "house";
 
 /** What everybody may know about a drawing. */
 export interface Plot {
@@ -79,6 +84,9 @@ export function frame(places: Iterable<number>) {
   }
   return { x: left, y: top, width: right - left + 1, height: bottom - top + 1 };
 }
+
+/** What some pixels cost in coins. There is no change. */
+export const coinsFor = (pixels: number) => Math.ceil((pixels * PRICE) / COIN);
 
 export const dollars = (cents: number) =>
   `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;

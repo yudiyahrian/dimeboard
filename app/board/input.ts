@@ -176,6 +176,8 @@ export function listen(stage: Stage, canvas: HTMLCanvasElement): () => void {
     stopGliding();
     camera.stop();
     canvas.setPointerCapture(event.pointerId);
+    // The frame around the focus is for people who come with the keyboard
+    canvas.dataset.touched = "";
     canvas.focus({ preventScroll: true });
     const point = pointOf(event);
     pointers.set(event.pointerId, point);
@@ -389,8 +391,9 @@ export function listen(stage: Stage, canvas: HTMLCanvasElement): () => void {
 
   const onMenu = (event: Event) => event.preventDefault();
   const onFocus = () => {
-    if (canvas.matches(":focus-visible") && !desk.cursor) walk(0, 0);
+    if (canvas.dataset.touched === undefined && canvas.matches(":focus-visible") && !desk.cursor) walk(0, 0);
   };
+  const onBlur = () => delete canvas.dataset.touched;
 
   canvas.addEventListener("pointerdown", onDown);
   canvas.addEventListener("pointermove", onMove);
@@ -400,6 +403,7 @@ export function listen(stage: Stage, canvas: HTMLCanvasElement): () => void {
   canvas.addEventListener("wheel", onWheel, { passive: false });
   canvas.addEventListener("contextmenu", onMenu);
   canvas.addEventListener("focus", onFocus);
+  canvas.addEventListener("blur", onBlur);
   addEventListener("keydown", onKey);
   addEventListener("keyup", onKeyUp);
   const stopWatching = desk.subscribe(showCursor);
@@ -413,6 +417,7 @@ export function listen(stage: Stage, canvas: HTMLCanvasElement): () => void {
     canvas.removeEventListener("wheel", onWheel);
     canvas.removeEventListener("contextmenu", onMenu);
     canvas.removeEventListener("focus", onFocus);
+    canvas.removeEventListener("blur", onBlur);
     removeEventListener("keydown", onKey);
     removeEventListener("keyup", onKeyUp);
     stopWatching();

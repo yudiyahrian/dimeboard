@@ -2,32 +2,31 @@ import "@fontsource-variable/national-park";
 import { lazy, StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
-import { type Api, ServerApi } from "./state/api";
+import { HOME } from "../shared/board";
+import { ServerApi } from "./state/api";
 import { Camera, isStill } from "./state/camera";
 import { Desk } from "./state/desk";
 import { Draft } from "./state/draft";
 import { BoardModel } from "./state/model";
+import { Purse } from "./state/purse";
 import "./style.css";
+import { SERVER } from "./where";
 
 const root = createRoot(document.getElementById("root")!);
 
-async function start() {
-  const api: Api = import.meta.env.MODE === "demo" ? new (await import("./state/demo")).DemoApi() : new ServerApi();
+function start() {
+  const api = new ServerApi(SERVER);
   const board = new BoardModel(api);
-  const desk = new Desk(board, new Draft(board), new Camera());
+  const desk = new Desk(board, new Draft(board), new Camera(), new Purse());
   let begun = false;
 
   /** The first look at the board, once there is something to see. */
   async function begin() {
     if (begun) return;
     begun = true;
-    const id = /^\/p\/(\d+)$/.exec(location.pathname)?.[1];
-    await new Promise<void>((done) => {
-      const look = () => board.isLoaded && (stop(), done());
-      const stop = board.subscribe(look);
-      look();
-    });
-    if (id && !api.isDemo) {
+    const id = /\/p\/(\d+)$/.exec(location.pathname)?.[1];
+    await board.arrival;
+    if (id) {
       const plot = await api.plot(Number(id)).catch(() => null);
       if (plot) desk.select(plot);
       else desk.say("This drawing is not on the board any more.");
@@ -46,9 +45,9 @@ async function start() {
   // The address in the browser always leads to the drawing that is open
   let shown = desk.selected;
   desk.subscribe(() => {
-    if (api.isDemo || desk.selected === shown) return;
+    if (desk.selected === shown) return;
     shown = desk.selected;
-    history.replaceState(null, "", shown ? `/p/${shown.id}` : "/");
+    history.replaceState(null, "", shown ? `${HOME}/p/${shown.id}` : HOME);
   });
 
   addEventListener("pagehide", desk.draft.flush);
@@ -62,7 +61,7 @@ async function start() {
   );
 }
 
-if (import.meta.env.MODE !== "demo" && location.pathname === "/admin") {
+if (location.pathname === `${HOME}/admin`) {
   // Only loaded for the owner of the site
   const Admin = lazy(async () => ({ default: (await import("./ui/Admin")).Admin }));
   root.render(
@@ -70,4 +69,4 @@ if (import.meta.env.MODE !== "demo" && location.pathname === "/admin") {
       <Admin />
     </Suspense>,
   );
-} else void start();
+} else start();

@@ -6,12 +6,14 @@
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
-    // These need the server. Everything else is a file.
-    "run_worker_first": ["/", "/p/*", "/admin", "/api", "/api/*", "/board.png"]
+    // The scripts, styles and fonts are files. Everything else needs the server.
+    "run_worker_first": ["/", "/dimeboard", "/dimeboard/*", "!/dimeboard/assets/*"]
   },
   "durable_objects": { "bindings": [{ "name": "BOARD", "class_name": "BoardRoom" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["BoardRoom"] }],
   "vars": {
+    // This website shows the board under its own address, and its arcade gives out the coins
+    "SITE": "https://www.yudiya.my.id",
     "FACILITATOR_URL": "https://x402.org/facilitator",
     "RPC_URL": "https://sepolia.base.org"
   },

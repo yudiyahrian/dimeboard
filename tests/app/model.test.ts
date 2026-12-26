@@ -82,7 +82,7 @@ test("does not load again after a short break in which nothing has happened", as
 });
 
 test("knows what belongs to this browser", async () => {
-  api.answer = { ...api.answer, play: 4_990, places: encodePixels([placeAt(1, 1)]) };
+  api.answer = { ...api.answer, coins: 99, places: encodePixels([placeAt(1, 1)]) };
   await board.refreshMe();
   expect(board.isMine(placeAt(1, 1))).toBe(true);
   board.paintNow(painted([2, 2, 9]), plotOf({ id: 7 }));

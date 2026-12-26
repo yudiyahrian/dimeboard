@@ -1,7 +1,7 @@
 import { reset } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
-import { as, get, paint, payment, post, row, World } from "./helpers";
+import { as, get, paint, payment, post, row, SITE, World } from "./helpers";
 
 beforeEach(async () => {
   await reset();
@@ -34,6 +34,16 @@ describe("repainting from another browser", () => {
     expect((await paint(row(0, 0, 5, 9), {}, as("a"))).body.repainted).toBe(5);
     expect((await post("/api/plots/1", { title: "Mine" }, as("a"), "PATCH")).status).toBe(200);
     expect((await paint(row(0, 0, 5, 9), {}, as("b"))).body.error).toBe("taken");
+  });
+
+  it("names the website that somebody is on, but only if it is the right one", async () => {
+    const ask = async (Origin: string) => (await get(`/api/wallet?address=${wallet.address}`, { ...as("a"), Origin })).body as { message: string; at: number };
+    const { message, at } = await ask(SITE);
+    expect(message).toContain("www.yudiya.my.id wants you to sign in");
+    const signed = { address: wallet.address, at, signature: await wallet.signMessage({ message }) };
+    expect((await post("/api/wallet", signed, as("a"))).status).toBe(403); // From another website than the message says
+    expect((await post("/api/wallet", signed, { ...as("a"), Origin: SITE })).status).toBe(200);
+    expect((await ask("https://evil.example")).message).toContain("dimeboard.test wants you to sign in");
   });
 
   it("does not work with a signature of somebody else", async () => {
