@@ -1,0 +1,19 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "dimeboard",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    // These need the server. Everything else is a file.
+    "run_worker_first": ["/", "/p/*", "/admin", "/api", "/api/*", "/board.png"]
+  },
+  "durable_objects": { "bindings": [{ "name": "BOARD", "class_name": "BoardRoom" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["BoardRoom"] }],
+  "vars": {
+    "FACILITATOR_URL": "https://x402.org/facilitator",
+    "RPC_URL": "https://sepolia.base.org"
+  },
+  "observability": { "enabled": true }
+}

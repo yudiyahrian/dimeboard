@@ -1,0 +1,39 @@
+{
+  "name": "dimeboard",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A board of one million pixels. Draw on it and pay ten cents per pixel, with play money or test USDC.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "npm run build && wrangler dev",
+    "dev:app": "vite",
+    "build": "tsc -b && vite build",
+    "build:demo": "tsc -b && vite build --mode demo",
+    "deploy": "npm run build && wrangler deploy",
+    "test": "vitest run",
+    "samples": "node scripts/samples.ts"
+  },
+  "dependencies": {
+    "@fontsource-variable/national-park": "^6.0.0",
+    "@x402/core": "^2.35.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "viem": "^2.58.15"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.13.2",
+    "@cloudflare/workers-types": "^5.20261223.1",
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "@x402/evm": "^2.35.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.177.0"
+  }
+}

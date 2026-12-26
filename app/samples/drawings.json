@@ -1,0 +1,407 @@
+[
+ {
+  "title": "Sunset",
+  "x": 330,
+  "y": 300,
+  "width": 100,
+  "height": 100
+ },
+ {
+  "title": "Mega mendung",
+  "x": 436,
+  "y": 300,
+  "width": 200,
+  "height": 50
+ },
+ {
+  "title": "Claw machine",
+  "link": "https://www.yudiya.my.id/arcade/claw-machine",
+  "x": 658,
+  "y": 300,
+  "width": 70,
+  "height": 102
+ },
+ {
+  "title": "The first dime",
+  "x": 436,
+  "y": 356,
+  "width": 90,
+  "height": 90
+ },
+ {
+  "title": "Mandelbrot set",
+  "x": 532,
+  "y": 356,
+  "width": 120,
+  "height": 83
+ },
+ {
+  "title": "Batik kawung",
+  "x": 330,
+  "y": 406,
+  "width": 96,
+  "height": 96
+ },
+ {
+  "title": "City at night",
+  "x": 434,
+  "y": 452,
+  "width": 200,
+  "height": 50
+ },
+ {
+  "title": "Vending machine",
+  "link": "https://www.yudiya.my.id/arcade/vending-machine",
+  "x": 658,
+  "y": 408,
+  "width": 68,
+  "height": 102
+ },
+ {
+  "title": "Yudiya",
+  "link": "https://www.yudiya.my.id",
+  "x": 468,
+  "y": 508,
+  "width": 182,
+  "height": 22
+ },
+ {
+  "title": "Sunflower",
+  "x": 236,
+  "y": 330,
+  "width": 88,
+  "height": 88
+ },
+ {
+  "title": "Rainbow",
+  "x": 332,
+  "y": 508,
+  "width": 130,
+  "height": 64
+ },
+ {
+  "title": "Scholar's mate",
+  "x": 736,
+  "y": 330,
+  "width": 86,
+  "height": 86
+ },
+ {
+  "title": "Maze Race",
+  "link": "https://www.yudiya.my.id/demos/maze-race",
+  "x": 656,
+  "y": 520,
+  "width": 91,
+  "height": 71
+ },
+ {
+  "title": "Plasma",
+  "x": 468,
+  "y": 536,
+  "width": 80,
+  "height": 80
+ },
+ {
+  "title": "Planet with a ring",
+  "x": 554,
+  "y": 536,
+  "width": 96,
+  "height": 66
+ },
+ {
+  "title": "Ultimate tic-tac-toe",
+  "link": "https://www.yudiya.my.id/arcade/ultimate-tic-tac-toe",
+  "x": 254,
+  "y": 424,
+  "width": 70,
+  "height": 102
+ },
+ {
+  "title": "Donut",
+  "x": 372,
+  "y": 578,
+  "width": 60,
+  "height": 60
+ },
+ {
+  "title": "Good morning",
+  "x": 736,
+  "y": 424,
+  "width": 64,
+  "height": 64
+ },
+ {
+  "title": "Sierpinski triangle",
+  "x": 470,
+  "y": 230,
+  "width": 127,
+  "height": 64
+ },
+ {
+  "title": "Random aliens",
+  "x": 338,
+  "y": 244,
+  "width": 122,
+  "height": 50
+ },
+ {
+  "title": "Fourteen keys",
+  "x": 602,
+  "y": 258,
+  "width": 113,
+  "height": 36
+ },
+ {
+  "title": "Hello, world",
+  "x": 282,
+  "y": 578,
+  "width": 84,
+  "height": 56
+ },
+ {
+  "title": "Love",
+  "x": 740,
+  "y": 276,
+  "width": 49,
+  "height": 45
+ },
+ {
+  "title": "Scan me",
+  "link": "https://www.yudiya.my.id",
+  "x": 808,
+  "y": 424,
+  "width": 58,
+  "height": 58
+ },
+ {
+  "title": "Dragon curve",
+  "x": 520,
+  "y": 622,
+  "width": 96,
+  "height": 64
+ },
+ {
+  "title": "Glider gun",
+  "x": 212,
+  "y": 292,
+  "width": 108,
+  "height": 27
+ },
+ {
+  "title": "Merah putih",
+  "x": 436,
+  "y": 622,
+  "width": 66,
+  "height": 46
+ },
+ {
+  "title": "Hedgehog",
+  "x": 464,
+  "y": 672,
+  "width": 40,
+  "height": 38
+ },
+ {
+  "title": "Little TV",
+  "x": 308,
+  "y": 530,
+  "width": 20,
+  "height": 20
+ },
+ {
+  "title": "All done",
+  "x": 620,
+  "y": 622,
+  "width": 19,
+  "height": 20
+ },
+ {
+  "title": "Mailbox",
+  "x": 354,
+  "y": 642,
+  "width": 60,
+  "height": 57
+ },
+ {
+  "title": "Toast",
+  "x": 404,
+  "y": 220,
+  "width": 20,
+  "height": 19
+ },
+ {
+  "title": "Piggy",
+  "x": 654,
+  "y": 596,
+  "width": 40,
+  "height": 40
+ },
+ {
+  "title": "Lucky star",
+  "x": 474,
+  "y": 750,
+  "width": 20,
+  "height": 19
+ },
+ {
+  "title": "Clever owl",
+  "x": 574,
+  "y": 4,
+  "width": 40,
+  "height": 40
+ },
+ {
+  "title": "Cloudy",
+  "x": 270,
+  "y": 248,
+  "width": 40,
+  "height": 40
+ },
+ {
+  "title": "Chat",
+  "x": 516,
+  "y": 204,
+  "width": 20,
+  "height": 20
+ },
+ {
+  "title": "Little fighter",
+  "x": 826,
+  "y": 400,
+  "width": 19,
+  "height": 19
+ },
+ {
+  "title": "Bright idea",
+  "x": 202,
+  "y": 422,
+  "width": 48,
+  "height": 60
+ },
+ {
+  "title": "Purple car",
+  "x": 88,
+  "y": 492,
+  "width": 20,
+  "height": 20
+ },
+ {
+  "title": "Zipper",
+  "x": 264,
+  "y": 530,
+  "width": 40,
+  "height": 40
+ },
+ {
+  "title": "Spool of thread",
+  "x": 320,
+  "y": 660,
+  "width": 20,
+  "height": 20
+ },
+ {
+  "title": "Music fan",
+  "x": 472,
+  "y": 186,
+  "width": 40,
+  "height": 40
+ },
+ {
+  "title": "Volcano",
+  "x": 360,
+  "y": 200,
+  "width": 40,
+  "height": 40
+ },
+ {
+  "title": "Snail",
+  "x": 620,
+  "y": 646,
+  "width": 20,
+  "height": 19
+ },
+ {
+  "title": "Soda",
+  "x": 298,
+  "y": 662,
+  "width": 12,
+  "height": 19
+ },
+ {
+  "title": "Bullseye chips",
+  "x": 720,
+  "y": 234,
+  "width": 32,
+  "height": 38
+ },
+ {
+  "title": "Hot fries",
+  "x": 58,
+  "y": 312,
+  "width": 14,
+  "height": 20
+ },
+ {
+  "title": "Next coffee",
+  "x": 544,
+  "y": 690,
+  "width": 42,
+  "height": 60
+ },
+ {
+  "title": "Fizzy bottle",
+  "x": 706,
+  "y": 840,
+  "width": 12,
+  "height": 20
+ },
+ {
+  "title": "TypeScript juice",
+  "x": 640,
+  "y": 298,
+  "width": 14,
+  "height": 20
+ },
+ {
+  "title": "JavaScript juice",
+  "x": 656,
+  "y": 214,
+  "width": 28,
+  "height": 40
+ },
+ {
+  "title": "Popsicle",
+  "x": 528,
+  "y": 690,
+  "width": 12,
+  "height": 20
+ },
+ {
+  "title": "Chocolate",
+  "x": 640,
+  "y": 332,
+  "width": 14,
+  "height": 20
+ },
+ {
+  "title": "Cookies",
+  "x": 436,
+  "y": 576,
+  "width": 28,
+  "height": 38
+ },
+ {
+  "title": "Energy",
+  "x": 506,
+  "y": 620,
+  "width": 10,
+  "height": 20
+ },
+ {
+  "title": "Lollipop",
+  "x": 736,
+  "y": 616,
+  "width": 42,
+  "height": 60
+ }
+]
